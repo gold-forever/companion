@@ -52,7 +52,7 @@ for byte.
    `reproduce/SHA256SUMS.local`, and checks them against the release's `SHA256SUMS`. Each line says
    `OK`. A mismatch says `FAILED`.
 
-**Go's version:** `go.mod` names the exact Go toolchain (`toolchain go1.27.3`), and `go` downloads it
+**Go's version:** `go.mod` names the exact Go toolchain (`toolchain go1.27.4`), and `go` downloads it
 when yours differs. If you don't want Go installed, use the official image:
 
 ```sh
