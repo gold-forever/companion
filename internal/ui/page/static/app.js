@@ -159,6 +159,8 @@ function showUpdate(version, u) {
     latest.replaceChildren(checkedLine(u.checked, `version ${u.latest} is out. `), releaseLink(u.url, "What's new"));
     if (!u.canInstall) latest.append(": download it there and run it, it replaces this one.");
   }
+  $("companion-channel").value = u.channel || "stable";
+  $("companion-untested").hidden = $("companion-channel").value === "stable";
   $("update").hidden = !u.newer || !u.canInstall;
   $("update").disabled = u.installing;
   $("check").disabled = u.installing || checking;
@@ -166,7 +168,7 @@ function showUpdate(version, u) {
   $("updating").hidden = !u.installing;
   $("updating").textContent = updatedFrom
     ? "The new version is installing itself: this page reloads onto it when it has started."
-    : "Downloading the update and checking it against the release's checksum…";
+    : "Downloading the update and checking its checksum and signature…";
   const error = $("update-error");
   error.hidden = !u.error;
   error.replaceChildren(u.error || "");
@@ -268,6 +270,7 @@ $("addon-updates").onchange = () => {
   }
   act(call("/api/addon", { on, confirmed: on }));
 };
+$("companion-channel").onchange = () => act(call("/api/update/channel", { channel: $("companion-channel").value }).then(check));
 $("addon-channel").onchange = () => act(call("/api/addon/channel", { channel: $("addon-channel").value }));
 $("welcomed").onclick = () => act(call("/api/welcomed", {}));
 $("device").onclick = () => act(call("/api/link/device", {}));

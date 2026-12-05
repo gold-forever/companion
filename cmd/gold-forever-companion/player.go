@@ -27,7 +27,8 @@ func init() { runtime.LockOSThread() }
 // player is what a double-click does. A download installs itself and starts the installed copy; the
 // installed copy shows the running one's page if there is one, and otherwise runs: the page, the
 // tray and the uploads. mode is "" for a double-click, --installed when a download starts the
-// installed copy, and --autostart at login, which stays quiet in the tray.
+// installed copy, --updated when an update has replaced a Mac app's binary and started it, and
+// --autostart at login, which stays quiet in the tray.
 func player(ctx context.Context, mode string) int {
 	exe, err := os.Executable()
 	if err == nil {
@@ -46,6 +47,10 @@ func player(ctx context.Context, mode string) int {
 	// never hands off again, whatever a path comparison says (a symlinked home once made that a loop).
 	case mode == "" && layout.NeedsInstall(exe):
 		err = installFromDownload(ctx, layout, exe, other, alive)
+	case mode == "--updated":
+		err = takeOver(ctx, other, alive, func() error {
+			return serveAlone(ctx, layout, exe, home, dataDir, instancePath, mode)
+		})
 	case alive:
 		err = openBrowser(instance.PageURL(other))
 	default:
@@ -67,7 +72,7 @@ func installFromDownload(ctx context.Context, l install.Layout, exe string, othe
 	if !alive && !fresh {
 		installed = versionOf(l.Exe)
 	}
-	if !fresh && !release.Newer(version, installed) {
+	if !fresh && !release.NewerBuild(version, installed) {
 		if alive {
 			return openBrowser(instance.PageURL(other))
 		}
@@ -169,4 +174,15 @@ func start(exe string, args ...string) error {
 		return fmt.Errorf("could not start %s: %w", exe, err)
 	}
 	return cmd.Process.Release()
+}
+
+// takeOver is a copy an update replaced in place (macOS) and started --updated: the copy that started
+// it still runs, from the binary this one now is, so it is asked to quit and this one serves once it has.
+func takeOver(ctx context.Context, other instance.Info, alive bool, serve func() error) error {
+	if alive {
+		if err := stopRunning(ctx, other); err != nil {
+			return err
+		}
+	}
+	return serve()
 }

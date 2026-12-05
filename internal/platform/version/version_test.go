@@ -31,3 +31,55 @@ func TestNewer(t *testing.T) {
 		}
 	}
 }
+
+// The companion's own builds: a snapshot of main ranks above the tag it was built after and below the
+// next release, and snapshots of one tag by their time.
+func TestNewerBuild(t *testing.T) {
+	const (
+		snap1   = "v1.0.0-snapshot.202612051530.abc1234"
+		snap2   = "v1.0.0-snapshot.202612061200.def5678"
+		rcSnap  = "v0.2.0-rc.15-snapshot.202612051530.abc1234"
+		release = "v1.0.0"
+	)
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{snap1, release, true},  // built after v1.0.0
+		{release, snap1, false}, // so v1.0.0 does not replace it
+		{"v1.0.1", snap1, true}, // the next release does
+		{snap2, snap1, true},    // a later snapshot replaces an earlier one
+		{snap1, snap2, false},
+		{snap1, snap1, false},
+		{rcSnap, "v0.2.0-rc.15", true}, // a snapshot after a candidate
+		{release, rcSnap, true},
+		{snap1, "v0.2.0-rc.15", true},
+		{"v1.0.1", "v1.0.0", true}, // releases as Newer orders them
+		{"v1.0.0-rc.2", "v1.0.0-rc.1", true},
+		{snap1, "dev", true},
+		{"v1.0.0-snapshot.20261205.abc1234x", "dev", false},      // a commit that is not hex
+		{"v1.0.0-snapshot.notatime.abc1234", "dev", false},       // a time that is not one
+		{"v1.0.0-snapshot.202612051530", "dev", false},           // no commit
+		{"v1.0.0-snapshot.202612051530.abc1234-x", "dev", false}, // anything after it
+	}
+	for _, c := range cases {
+		if got := NewerBuild(c.a, c.b); got != c.want {
+			t.Errorf("NewerBuild(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestIsSnapshot(t *testing.T) {
+	for v, want := range map[string]bool{
+		"v1.0.0-snapshot.202612051530.abc1234":       true,
+		"v0.2.0-rc.15-snapshot.202612051530.abc1234": true,
+		"v1.0.0":             false,
+		"v1.0.0-rc.1":        false,
+		"companion-snapshot": false,
+		"v1.0.0-snapshot.202612051530.abc1234.extra": false,
+	} {
+		if got := IsSnapshot(v); got != want {
+			t.Errorf("IsSnapshot(%q) = %v", v, got)
+		}
+	}
+}

@@ -47,7 +47,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	switch {
 	case len(args) == 0:
 		return player(ctx, "")
-	case args[0] == "--autostart" || args[0] == "--installed":
+	case args[0] == "--autostart" || args[0] == "--installed" || args[0] == "--updated":
 		return player(ctx, args[0])
 	case args[0] == "run":
 		return watchAndUpload(ctx, args[1:], getenv, stdout, stderr)

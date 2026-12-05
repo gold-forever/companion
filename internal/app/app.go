@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
 	"net/http"
 	"os"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 	"github.com/gold-forever/companion/internal/platform/alert"
 	"github.com/gold-forever/companion/internal/platform/install"
 	"github.com/gold-forever/companion/internal/platform/instance"
+	"github.com/gold-forever/companion/internal/platform/signing"
 	"github.com/gold-forever/companion/internal/saves/backup"
 	"github.com/gold-forever/companion/internal/saves/refused"
 	"github.com/gold-forever/companion/internal/server"
@@ -83,6 +85,12 @@ type App struct {
 	releases     *http.Client
 	releaseFile  string
 	runInstaller func(path string) error
+	// restart starts the binary an update replaced in place (macOS), which stops this copy.
+	restart func(exe string) error
+	// signingKey is the owner's release signing key built in: nil where none is, and then nothing installs.
+	signingKey ed25519.PublicKey
+	// updateTag is where the build the last check offered has its files on GitHub.
+	updateTag string
 	// ask puts a question to the player on the desktop: true for its yes. now is the clock.
 	ask func(ctx context.Context, message, yes, no string) bool
 	now func() time.Time
@@ -148,6 +156,7 @@ func newApp(o appOptions) *App {
 		addonWake:    make(chan struct{}),
 		releaseFile:  releaseFile(goos, runtime.GOARCH),
 		runInstaller: install.Run,
+		restart:      install.Restart,
 		ask: func(ctx context.Context, message, yes, no string) bool {
 			return alert.Ask(ctx, "Gold Forever Companion", message, yes, no)
 		},
@@ -156,6 +165,7 @@ func newApp(o appOptions) *App {
 		closeOlder: instance.Close,
 		olderGrace: olderGrace,
 	}
+	c.signingKey, _ = signing.PublicKey()
 	c.connect = func(token string) connection {
 		return &server.Client{BaseURL: c.url(), Token: token, Version: c.version, OS: goos}
 	}

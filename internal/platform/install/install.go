@@ -186,6 +186,16 @@ func Run(path string) error {
 	return cmd.Process.Release()
 }
 
+// Restart starts the binary at exe, which an update has just replaced in place (macOS), as the copy
+// that stops the running one and takes over from it.
+func Restart(exe string) error {
+	cmd := exec.Command(exe, "--updated")
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("could not start %s: %w", exe, err)
+	}
+	return cmd.Process.Release()
+}
+
 // Uninstall turns autostart off and removes the launcher, the binary and the settings, and the
 // backups and log unless keepData. It goes on past a failure and reports them all.
 func (l Layout) Uninstall(running string, keepData bool) error {

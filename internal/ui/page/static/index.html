@@ -77,6 +77,14 @@
     <p><button id="check" class="quiet">Check for updates</button> <button id="update" hidden>Update</button></p>
     <p id="updating" class="linking" hidden></p>
     <p id="update-error" class="notice" hidden></p>
+    <p><label>Companion updates
+      <select id="companion-channel">
+        <option value="stable">Stable: releases</option>
+        <option value="snapshot">Snapshot: the latest build of the companion's main branch, once it is signed</option>
+      </select>
+    </label></p>
+    <p id="companion-untested" class="notice" hidden>Snapshots are for trying a build before it is released. Pick Stable to go back: you are offered the next release once it is newer than the snapshot you run.</p>
+    <p class="hint">Every update is checked against its release's checksums and their signature, made offline by the companion's developer, before it installs itself. A build without that signature is never installed: download it from its page instead.</p>
     <h3>The Gold Forever addon</h3>
     <label><input type="checkbox" id="addon-updates"> Keep the addon up to date</label>
     <p><label>Channel

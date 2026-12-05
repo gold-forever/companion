@@ -41,6 +41,8 @@ type App interface {
 	Quit()
 	CheckForUpdate(ctx context.Context) error
 	Update(ctx context.Context) error
+	// SetCompanionChannel picks which builds of the companion it offers itself: stable or snapshot.
+	SetCompanionChannel(ctx context.Context, channel string) error
 }
 
 // PlayerError is an error the player can fix, which the page shows as theirs (a 400) rather than the
@@ -195,6 +197,9 @@ func (h *handler) routes() {
 	})
 	post(m, "/api/update/check", func(ctx context.Context, _ struct{}) error { return h.app.CheckForUpdate(ctx) })
 	post(m, "/api/update", func(ctx context.Context, _ struct{}) error { return h.app.Update(ctx) })
+	post(m, "/api/update/channel", func(ctx context.Context, b struct{ Channel string }) error {
+		return h.app.SetCompanionChannel(ctx, b.Channel)
+	})
 	post(m, "/api/uninstall", func(ctx context.Context, b struct{ KeepData bool }) error { return h.app.Uninstall(ctx, b.KeepData) })
 	post(m, "/api/quit", func(context.Context, struct{}) error { h.app.Quit(); return nil })
 }

@@ -33,6 +33,8 @@ type Config struct {
 	AddonChannel string `json:"addonChannel,omitempty"`
 	// AddonPrereleases is the setting AddonChannel replaced: set and no channel picked reads as beta.
 	AddonPrereleases bool `json:"addonPrereleases,omitempty"`
+	// CompanionChannel is which builds of the companion it offers itself: stable (empty) or snapshot.
+	CompanionChannel string `json:"companionChannel,omitempty"`
 }
 
 // IsOff says whether the player switched the save at path off.

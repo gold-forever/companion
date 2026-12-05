@@ -154,3 +154,43 @@ func TestADownloadStopsARunningOlderCopyAndInstallsOnceItHasExited(t *testing.T)
 		t.Error("the older copy did not finish its upload before it exited")
 	}
 }
+
+// On a Mac an update replaces the app's binary in place and starts it --updated while the copy that
+// did so still runs: the new copy asks it to quit and serves only once it has stopped answering, so the
+// two never serve side by side.
+func TestACopyAnUpdateRestartedStopsTheRunningCopyBeforeItServes(t *testing.T) {
+	var quitAt time.Time
+	other := instance.Info{Secret: "the running copy's secret", Version: "v1.0.0"}
+	var srv *http.Server
+	srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case instance.PingPath:
+			json.NewEncoder(w).Encode(map[string]string{"proof": instance.Proof(other.Secret, r.URL.Query().Get("nonce"))})
+		case "/api/quit":
+			w.Write([]byte(`{"ok":true}`))
+			quitAt = time.Now()
+			go func() { time.Sleep(300 * time.Millisecond); srv.Close() }() // its uploads finish first
+		}
+	})}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Port = l.Addr().(*net.TCPAddr).Port
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	alive := instance.Alive(t.Context(), other)
+	if !alive {
+		t.Fatal("the running copy was not seen")
+	}
+
+	var stillRan bool
+	err = takeOver(t.Context(), other, alive, func() error {
+		stillRan = quitAt.IsZero() || instance.Alive(t.Context(), other)
+		return nil
+	})
+
+	if err != nil || stillRan {
+		t.Errorf("err %v; served while the running copy had not quit: %v", err, stillRan)
+	}
+}

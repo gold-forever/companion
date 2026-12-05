@@ -1,17 +1,23 @@
 package app
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gold-forever/companion/internal/platform/install"
 	"github.com/gold-forever/companion/internal/platform/instance"
+	"github.com/gold-forever/companion/internal/platform/signing"
 	"github.com/gold-forever/companion/internal/server"
 )
 
@@ -42,8 +48,11 @@ func sum(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// releasing makes c find release v0.2.0 at its GitHub page, with files at its downloads, and records
-// what c runs instead of running it.
+// The test's signing key, which stands in for the owner's.
+var testPublic, testPrivate, _ = ed25519.GenerateKey(rand.Reader)
+
+// releasing makes c find release v0.2.0 at its GitHub page, with files at its downloads and its
+// SHA256SUMS signed with the test's key, which c trusts, and records what c runs instead of running it.
 func releasing(t *testing.T, c *App, files map[string]string) (*github, *[]string) {
 	t.Helper()
 	(&fakeServer{latest: func() (server.Release, error) {
@@ -53,6 +62,10 @@ func releasing(t *testing.T, c *App, files map[string]string) (*github, *[]strin
 	for name, body := range files {
 		g.files[downloads+name] = body
 	}
+	if sums, ok := files[checksums]; ok {
+		g.files[downloads+signatures] = string(signing.Sign(testPrivate, "v0.2.0", []byte(sums)))
+	}
+	c.signingKey = testPublic
 	c.releases = &http.Client{Transport: g}
 	c.releaseFile = linuxFile
 	var ran []string
@@ -140,7 +153,7 @@ func TestAReleaseThatListsNoChecksumForThisSystemIsNotDownloaded(t *testing.T) {
 	if err := c.Update(t.Context()); !errors.Is(err, ErrChecksum) {
 		t.Errorf("err = %v", err)
 	}
-	if len(*ran) != 0 || len(g.asked) != 1 {
+	if len(*ran) != 0 || len(g.asked) != 2 {
 		t.Errorf("asked %v, ran %v", g.asked, *ran)
 	}
 }
@@ -171,8 +184,8 @@ func TestAFailedCheckSaysSo(t *testing.T) {
 	}
 }
 
-// Only a release on the companion's GitHub page has files to download; a page of the site, or a Mac,
-// where the .app is wherever the player put it, has the player download it themselves.
+// Only a release on the companion's GitHub page has files to download; a page of the site, a system no
+// release has a file for, or a build that carries no signing key has the player download it themselves.
 func TestUpdateInstallsOnlyAGitHubReleaseWhereTheCompanionInstallsItself(t *testing.T) {
 	for name, edit := range map[string]func(c *App){
 		"a page of the site": func(c *App) {
@@ -180,15 +193,20 @@ func TestUpdateInstallsOnlyAGitHubReleaseWhereTheCompanionInstallsItself(t *test
 				return server.Release{Version: "v0.2.0", URL: "https://gold-forever.example/companion"}, nil
 			}}).connects(c)
 		},
-		"macOS": func(c *App) { c.releaseFile = "" },
+		"a system without a release file": func(c *App) { c.releaseFile = "" },
+		"a build with no signing key":     func(c *App) { c.signingKey = nil },
+		"a Mac app run from its disk image": func(c *App) {
+			c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
+			c.releaseFile, c.running = macFile, "/Volumes/Gold Forever Companion/Gold Forever Companion.app/Contents/MacOS/gold-forever-companion"
+		},
 	} {
 		c, _ := fixture(t)
 		g, ran := releasing(t, c, map[string]string{linuxFile: "x", "SHA256SUMS": sum("x") + "  " + linuxFile + "\n"})
 		edit(c)
 		c.CheckForUpdate(t.Context())
 
-		if u := c.State().Update; !u.Newer || u.CanInstall {
-			t.Errorf("%s: %+v", name, u)
+		if u, n := c.State().Update, c.State().Notice; !u.Newer || u.CanInstall || n == nil || n.URL != u.URL {
+			t.Errorf("%s: %+v, notice %+v", name, u, n)
 		}
 		if err := c.Update(t.Context()); err == nil || len(g.asked) != 0 || len(*ran) != 0 {
 			t.Errorf("%s: err %v, asked %v, ran %v", name, err, g.asked, *ran)
@@ -211,7 +229,8 @@ func TestEachSystemUpdatesFromItsOwnReleaseFile(t *testing.T) {
 		{"windows", "arm64"}: "GoldForever-Companion-arm64.exe",
 		{"linux", "amd64"}:   "gold-forever-companion-linux-amd64",
 		{"linux", "arm64"}:   "gold-forever-companion-linux-arm64",
-		{"darwin", "arm64"}:  "",
+		{"darwin", "arm64"}:  "gold-forever-companion-macos-universal",
+		{"darwin", "amd64"}:  "gold-forever-companion-macos-universal",
 		{"linux", "386"}:     "",
 	} {
 		if got := releaseFile(system[0], system[1]); got != file {
@@ -379,5 +398,107 @@ func TestEveryCheckSaysWhenItChecked(t *testing.T) {
 	_ = c.CheckForUpdate(t.Context())
 	if u := c.State().Update; u.Checked == nil || !u.Checked.Equal(second) {
 		t.Errorf("a failed check: checked at %v, want %v", u.Checked, second)
+	}
+}
+
+// A release the owner's key has not signed is never installed, however good its checksums: the page
+// says why and links the release, and the banner stays.
+func TestAnUnsignedOrBadlySignedReleaseIsNeverInstalled(t *testing.T) {
+	companion := "the new companion"
+	sums := sum(companion) + "  " + linuxFile + "\n"
+	_, otherKey, _ := ed25519.GenerateKey(rand.Reader)
+	for name, sig := range map[string]*string{
+		"no signature":                nil,
+		"signed by another key":       ptr(string(signing.Sign(otherKey, "v0.2.0", []byte(sums)))),
+		"signed as another version":   ptr(string(signing.Sign(testPrivate, "v0.1.9", []byte(sums)))),
+		"signed for other checksums":  ptr(string(signing.Sign(testPrivate, "v0.2.0", []byte(sum("x")+"  "+linuxFile+"\n")))),
+		"a signature that is not one": ptr("gold-forever-companion v0.2.0\nnot base64\n"),
+	} {
+		c, _ := fixture(t)
+		g, ran := releasing(t, c, map[string]string{linuxFile: companion, checksums: sums})
+		delete(g.files, downloads+signatures)
+		if sig != nil {
+			g.files[downloads+signatures] = *sig
+		}
+		c.CheckForUpdate(t.Context())
+
+		err := c.Update(t.Context())
+
+		if !errors.Is(err, signing.ErrSignature) || len(*ran) != 0 {
+			t.Errorf("%s: err %v, ran %v", name, err, *ran)
+		}
+		if slices.Contains(g.asked, downloads+linuxFile) {
+			t.Errorf("%s: downloaded the companion before its signature was good", name)
+		}
+		u, n := c.State().Update, c.State().Notice
+		if !strings.Contains(u.Error, "signed") || u.URL != newerTag || u.Installing || n == nil || n.URL != newerTag {
+			t.Errorf("%s: the page must say so and link the release: %+v, notice %+v", name, u, n)
+		}
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+const macFile = "gold-forever-companion-macos-universal"
+
+// On a Mac the .app stays where the player put it: its binary is replaced in place and started, and
+// the new copy stops this one and takes over its tab.
+func TestOnAMacTheAppsBinaryIsReplacedAndRestarted(t *testing.T) {
+	c, _ := fixture(t)
+	companion := "the new universal companion"
+	releasing(t, c, map[string]string{macFile: companion, checksums: sum(companion) + "  " + macFile + "\n"})
+	app := filepath.Join(t.TempDir(), "Applications", "Gold Forever Companion.app", "Contents", "MacOS", "gold-forever-companion")
+	os.MkdirAll(filepath.Dir(app), 0o755)
+	os.WriteFile(app, []byte("the running companion"), 0o755)
+	c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
+	c.releaseFile, c.running = macFile, app
+	c.tab = instance.Info{Port: 50123, Secret: "0123456789abcdef"}
+	var restarted []string
+	var handed instance.Info
+	c.restart = func(exe string) error {
+		restarted = append(restarted, exe)
+		handed, _ = takeTab(c.dataDir, time.Now())
+		return nil
+	}
+	c.CheckForUpdate(t.Context())
+	if u := c.State().Update; !u.CanInstall {
+		t.Fatalf("a Mac app in Applications: %+v", u)
+	}
+
+	if err := c.Update(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(app); string(got) != companion {
+		t.Errorf("the app's binary is %q", got)
+	}
+	if info, _ := os.Stat(app); info.Mode().Perm()&0o100 == 0 {
+		t.Error("the new binary is not executable")
+	}
+	if len(restarted) != 1 || restarted[0] != app || handed.Port != 50123 {
+		t.Errorf("restarted %v, handed %+v", restarted, handed)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(app)); len(entries) != 1 {
+		t.Errorf("left beside the binary: %v", entries)
+	}
+}
+
+// A Mac app whose new binary fails its checks keeps its own.
+func TestOnAMacABadDownloadLeavesTheAppAlone(t *testing.T) {
+	c, _ := fixture(t)
+	releasing(t, c, map[string]string{macFile: "tampered", checksums: sum("the new one") + "  " + macFile + "\n"})
+	app := filepath.Join(t.TempDir(), "Gold Forever Companion.app", "Contents", "MacOS", "gold-forever-companion")
+	os.MkdirAll(filepath.Dir(app), 0o755)
+	os.WriteFile(app, []byte("the running companion"), 0o755)
+	c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
+	c.releaseFile, c.running = macFile, app
+	c.restart = func(string) error { t.Error("restarted"); return nil }
+	c.CheckForUpdate(t.Context())
+
+	if err := c.Update(t.Context()); !errors.Is(err, ErrChecksum) {
+		t.Errorf("err = %v", err)
+	}
+	if got, _ := os.ReadFile(app); string(got) != "the running companion" {
+		t.Errorf("the app's binary is %q", got)
 	}
 }

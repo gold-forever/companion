@@ -38,7 +38,9 @@ type fakeApp struct {
 	notice      *Notice
 	addon       []bool // each call to SetAddonUpdates: on, confirmed
 	channel     string // the last channel SetAddonChannel picked
-	checked     *time.Time
+	// companionChannel is the last channel SetCompanionChannel picked.
+	companionChannel string
+	checked          *time.Time
 }
 
 func (a *fakeApp) State() State {
@@ -60,6 +62,10 @@ func (a *fakeApp) SetAddonUpdates(_ context.Context, on, confirmed bool) error {
 }
 func (a *fakeApp) SetAddonChannel(_ context.Context, channel string) error {
 	a.channel = channel
+	return nil
+}
+func (a *fakeApp) SetCompanionChannel(_ context.Context, channel string) error {
+	a.companionChannel = channel
 	return nil
 }
 func (a *fakeApp) History(page int) History                   { a.page = page; return History{Page: page} }
@@ -484,6 +490,29 @@ func TestTheAddonChannelPickerReachesTheAppAndWarnsOfUntestedBuilds(t *testing.T
 	for _, want := range []string{`id="addon-channel"`, `value="release"`, `value="beta"`, `value="snapshot"`, `id="addon-untested"`, "untested"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %s", want)
+		}
+	}
+}
+
+// Settings picks the companion's channel beside the addon's, and checks again on the new channel.
+func TestTheCompanionChannelPickerReachesTheAppAndChecksAgain(t *testing.T) {
+	app := &fakeApp{}
+
+	rec := serve(app, "POST", "/api/update/channel", `{"channel":"snapshot"}`, nil)
+
+	if rec.Code != http.StatusOK || app.companionChannel != "snapshot" {
+		t.Errorf("picking snapshot: %d, %q", rec.Code, app.companionChannel)
+	}
+	body := serve(app, "GET", "/", "", nil).Body.String()
+	for _, want := range []string{`id="companion-channel"`, `value="stable"`, `value="snapshot"`, `id="companion-untested"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	script := serve(app, "GET", "/app.js", "", nil).Body.String()
+	for _, want := range []string{`call("/api/update/channel", { channel: $("companion-channel").value }).then(check)`, `$("companion-channel").value = u.channel || "stable"`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("the script has no %s", want)
 		}
 	}
 }

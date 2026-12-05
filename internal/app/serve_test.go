@@ -138,6 +138,13 @@ func stateFor(ctx context.Context, port int, secret string) string {
 // The restart handover: the tab that asked for the update keeps its address and cookie, and the new copy
 // answers it there, without opening a second tab.
 func TestTheNewCopyCarriesOnInTheTabThatAskedForTheUpdate(t *testing.T) {
+	// --installed: a download installed itself (Windows, Linux); --updated: a Mac app's binary was replaced.
+	for _, mode := range []string{"--installed", "--updated"} {
+		t.Run(mode, func(t *testing.T) { carriesOnInTheTab(t, mode) })
+	}
+}
+
+func carriesOnInTheTab(t *testing.T, mode string) {
 	home := t.TempDir()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -152,7 +159,7 @@ func TestTheNewCopyCarriesOnInTheTabThatAskedForTheUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	running, opened, served := serving(ctx, t, home, "v0.2.0-rc.2", "--installed")
+	running, opened, served := serving(ctx, t, home, "v0.2.0-rc.2", mode)
 
 	if running.Port != old.Port || running.Secret != old.Secret {
 		t.Errorf("the new copy listens at %d, the tab at %d", running.Port, old.Port)

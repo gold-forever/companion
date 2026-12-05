@@ -91,6 +91,7 @@ type Update struct {
 	Installing bool       `json:"installing"`        // an update is downloading, or has started the new version
 	Error      string     `json:"error,omitempty"`   // why the last check or update failed
 	Checked    *time.Time `json:"checked,omitempty"` // when the last check answered or failed; none before the first
+	Channel    string     `json:"channel"`           // stable or snapshot
 }
 
 // History is one page of the upload log, newest first, and the copies still kept.

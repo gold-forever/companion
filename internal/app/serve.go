@@ -24,8 +24,9 @@ type ServeOptions struct {
 	Layout        install.Layout
 	// Exe is the running executable; Home and DataDir are the player's home and the companion's data folder.
 	Exe, Home, DataDir string
-	// Mode is "" for a double-click, --installed when a download starts the installed copy, and
-	// --autostart at login, which stays quiet in the tray.
+	// Mode is "" for a double-click, --installed when a download starts the installed copy, --updated
+	// when an update has replaced a Mac app's binary and started it, and --autostart at login, which
+	// stays quiet in the tray.
 	Mode        string
 	OpenBrowser func(url string) error
 }
@@ -91,7 +92,7 @@ func Serve(ctx context.Context, o ServeOptions) error {
 // opens on a free port with a new secret.
 func listen(o ServeOptions) (net.Listener, instance.Info, bool, error) {
 	info := instance.Info{PID: os.Getpid(), Version: o.Version}
-	if o.Mode == "--installed" {
+	if o.Mode == "--installed" || o.Mode == "--updated" {
 		if tab, ok := takeTab(o.DataDir, time.Now()); ok {
 			if l, port, err := page.ListenAt(tab.Port); err == nil {
 				info.Port, info.Secret = port, tab.Secret
