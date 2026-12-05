@@ -80,6 +80,19 @@ The icon in the tray or menu bar shows when it last uploaded. Every upload adds 
 item details and loot counts to the shared prices, never your name. Your characters, gold and
 ledger stay private.
 
+## Updating
+
+When a newer version is out, the page shows a banner and the tray an **Update now**: press it, and the
+companion downloads the new version, checks it, replaces itself and starts again; the page reloads onto
+the new version. It installs only a version the developer has signed (see
+[VERIFY.md](VERIFY.md#3-that-the-developer-signed-it-sha256sumssig)); for anything else, the page links
+the release to download it by hand. On a Mac, move the app to Applications first: a copy run from the
+disk image cannot replace itself.
+
+**Settings → Companion updates** picks **Stable** (releases, the default) or **Snapshot** (the latest
+build of the main branch as well, for trying a version before it is released). Back on Stable you stay
+on your snapshot until the next release, which is offered once it is newer.
+
 ## Prices in the game
 
 The companion also fetches the prices of your characters' markets, every hour and right after each

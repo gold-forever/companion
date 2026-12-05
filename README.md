@@ -38,7 +38,9 @@ counts to the shared prices, never your name. Your characters, gold and ledger s
 - **Sent:** the bytes of `GoldForever.lua`, exactly as the game wrote them, with your token. The
   `User-Agent` says the companion's version and your operating system.
 - **Asked once a day, without your token:** whether a newer companion exists, so the settings page
-  can say so. It never downloads one itself.
+  and the tray can say so. On the Snapshot channel it also asks GitHub for the latest snapshot. It
+  downloads an update only when you press Update, and installs it only when it carries the developer's
+  signature (see [Updating](#updating)).
 - **Only if you turn it on:** "Keep the addon up to date" (off by default, with a warning to confirm)
   asks GitHub for the addon's newest release at start and every 6 hours, checks the download against
   the checksum GitHub publishes, and swaps the addon's folders in your game folder, keeping the old ones
@@ -49,6 +51,28 @@ counts to the shared prices, never your name. Your characters, gold and ledger s
 
 Every request it can make is listed in [PROTOCOL.md](PROTOCOL.md). If you'd rather not run this
 program at all, the same uploads are a few lines of shell: see [scripts/](scripts/).
+
+## Updating
+
+When a newer companion is out, the settings page, its banner and the tray say so, with an **Update**
+button. The companion downloads the new build for your system from its GitHub release, checks it
+against the release's `SHA256SUMS`, checks `SHA256SUMS` against a signature the developer makes offline
+(`SHA256SUMS.sig`, an ed25519 signature whose public key is built into the companion), then replaces
+itself and starts again, in the same tab. Windows and Linux run the download, which installs itself
+over the running copy; on a Mac the binary inside the `.app` is replaced where the app is (not while it
+runs from its disk image). The signing key never touches GitHub, so a GitHub account or build that
+someone else took over cannot make your companion install anything. Without a valid signature nothing
+is installed: the page links the release instead, to download by hand.
+
+**Companion updates: Stable or Snapshot** (in Settings, beside the addon's channel):
+
+- **Stable** (the default) offers releases: `v1.0.0`, `v1.0.1`, never a pre-release.
+- **Snapshot** offers as well the latest build of the main branch (`companion-snapshot` on GitHub,
+  named like `v1.0.0-snapshot.202612051530.2ceabf9`), once the developer has signed it. A newer release
+  is offered too, so going back to Stable is easy: you are offered the next release once it is newer
+  than the snapshot you run.
+
+[VERIFY.md](VERIFY.md) shows how to check a signature by hand.
 
 ## Without the app: the scripts
 
@@ -72,8 +96,10 @@ If PowerShell still refuses ("running scripts is disabled on this system"), run 
 
 Releases are not signed with a Windows or Apple certificate, so your system will warn before running
 one. Instead, every file can be checked: `gh attestation verify` shows that this repository's release
-workflow built it, and `make reproduce` rebuilds it from the tag with identical bytes (Windows and
-Linux). [VERIFY.md](VERIFY.md) has the steps, and how to read the companion's own log of what it sent.
+workflow built it, `make reproduce` rebuilds it from the tag with identical bytes (Windows and Linux),
+and `SHA256SUMS.sig` shows that the developer signed the release's checksums. [VERIFY.md](VERIFY.md)
+has the steps, and how to read the companion's own log of what it sent. How a release is made and
+signed is in [RELEASING.md](RELEASING.md).
 
 ## For developers
 

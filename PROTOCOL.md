@@ -79,12 +79,33 @@ Asked at start and then once a day, with no token, so it says nothing about who 
 shows a notice with the link. A `url` that is not under `https://github.com/gold-forever/companion/releases/`
 or on the site is refused, with no notice.
 
+On the **Stable** channel (the default) that is all it asks, and it offers the answer only when it is a
+release: a version with a pre-release part (`v1.0.1-rc.1`) is no update there. On the **Snapshot**
+channel (`"companionChannel": "snapshot"` in the settings file) it also asks GitHub, at the same times
+and with no token:
+
+```http
+GET https://api.github.com/repos/gold-forever/companion/releases/tags/companion-snapshot
+```
+
+The release's title is `Snapshot <version>` (`v1.0.0-snapshot.202612051530.2ceabf9`: the last tag,
+then when and from which commit main was built). It offers the newer of that snapshot and the site's
+release, when either is newer than what runs; a snapshot ranks above the tag it was built after and
+below the next release.
+
 The companion downloads only two things, both from GitHub, and never with your token:
 
-- **Its own update, only when you press Update** (on the page, the banner or the tray; on Windows and
-  Linux, where it installs itself): `SHA256SUMS` and this system's file from
-  `https://github.com/gold-forever/companion/releases/download/<tag>/`. It runs the file only when it
-  matches its line in `SHA256SUMS`.
+- **Its own update, only when you press Update** (on the page, the banner or the tray):
+  `SHA256SUMS`, `SHA256SUMS.sig` and this system's file (the Mac's is
+  `gold-forever-companion-macos-universal`) from
+  `https://github.com/gold-forever/companion/releases/download/<tag>/`, where `<tag>` is the release's
+  tag or `companion-snapshot`. It downloads the file only once `SHA256SUMS.sig` is an ed25519 signature,
+  by the key built into the companion (`internal/platform/signing/signing-key.pem`), of its first line
+  `gold-forever-companion <version>` followed by `SHA256SUMS`, for the version it offered; and it runs
+  the file only when it matches its line in `SHA256SUMS`. A build with no key built in never installs
+  an update; the page links the release instead. On Windows and Linux it runs the file, which installs
+  itself over the running copy; on a Mac it replaces the `.app`'s binary and starts it with `--updated`,
+  which stops the running copy and takes over its page.
 - **The addon, only when you turned on "Keep the addon up to date"**: see
   [The addon's releases](#the-addons-releases-only-when-you-turn-it-on).
 

@@ -1,8 +1,8 @@
 # Checking a release
 
-The companion is not signed with a Windows or Apple certificate. These checks replace a signature:
-they show that a file came from this repository, and that this source makes exactly that file. You
-can run any of them. None needs an account with us.
+The companion is not signed with a Windows or Apple certificate. These checks replace one: they show
+that a file came from this repository, that this source makes exactly that file, and that the
+developer signed the release. You can run any of them. None needs an account with us.
 
 ## 1. Who built it: the attestation
 
@@ -91,7 +91,35 @@ Compare the hash with the `gold-forever-companion-macos-universal` line in `SHA2
 different Xcode it may differ, even though the source is the same. For a Mac, the attestation is the
 dependable check.
 
-## 3. What it sent: the local log
+## 3. That the developer signed it: SHA256SUMS.sig
+
+The developer signs each release's `SHA256SUMS` offline, with an ed25519 key that never touches
+GitHub, and adds the signature as `SHA256SUMS.sig`. The companion installs an update only when that
+signature is good (see [PROTOCOL.md](PROTOCOL.md)), so whoever took over the GitHub account or the
+build could publish files, but not have them installed. The public key is
+`internal/platform/signing/signing-key.pem` in this repository, at the release's tag.
+
+`SHA256SUMS.sig` is two lines: `gold-forever-companion <version>`, then the signature in base64. The
+signature covers that first line followed by `SHA256SUMS`, so it also names the version it is for. To
+check one with OpenSSL 3 (on a Mac, Homebrew's `openssl`; the system's LibreSSL cannot):
+
+```sh
+gh release download v1.0.0 --repo gold-forever/companion --pattern 'SHA256SUMS*'
+curl -sO https://raw.githubusercontent.com/gold-forever/companion/v1.0.0/internal/platform/signing/signing-key.pem
+{ head -n 1 SHA256SUMS.sig; cat SHA256SUMS; } > signed
+tail -n 1 SHA256SUMS.sig | base64 -d > signature
+openssl pkeyutl -verify -pubin -inkey signing-key.pem -rawin -in signed -sigfile signature
+```
+
+It prints `Signature Verified Successfully`, and the first line of `SHA256SUMS.sig` must name the
+release you downloaded. Then check your file against `SHA256SUMS` (`sha256sum --check --ignore-missing
+SHA256SUMS`, or `shasum -a 256` on a Mac). From a checkout, the same check is
+`go run ./internal/build/releasesign verify -version v1.0.0 SHA256SUMS SHA256SUMS.sig`.
+
+A snapshot (`companion-snapshot`) is signed the same way, for the version in its title, and only when
+the developer wants to try it; until then it has no `SHA256SUMS.sig` and installs nowhere.
+
+## 4. What it sent: the local log
 
 The companion writes one line for every answer the server gives, on your own computer, and keeps
 30 days. The file is `sent.jsonl` in its data folder:
@@ -106,7 +134,7 @@ Each line has the time, the save, its size in bytes, its SHA-256, and the server
 it sent are in `backups/` in the same folder, the last 10 per save. To check that a copy is what was
 sent, hash it (`sha256sum`, or `Get-FileHash` in PowerShell) and look for that hash in `sent.jsonl`.
 
-## 4. What it can send at all
+## 5. What it can send at all
 
 [PROTOCOL.md](PROTOCOL.md) lists every request the companion makes. All of them go to one site,
 `gold-forever.app` unless you change it. The code that sends is one function,
