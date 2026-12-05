@@ -1,7 +1,10 @@
-# A tag (v0.1.0) builds every file a player downloads (GoldForever-Companion.exe, GoldForever-Companion.dmg,
+# A tag (v1.0.0) builds every file a player downloads (GoldForever-Companion.exe, GoldForever-Companion.dmg,
 # the Linux binaries), writes SHA256SUMS, attests each file's build provenance (who built it, from which
-# commit, with which workflow), and publishes a pre-release. VERIFY.md says how to
-# check all three. Nothing here signs with a certificate: releases are unsigned by choice (design 006).
+# commit, with which workflow), and publishes the release: a full release for v1.0.0, a pre-release for
+# a tag with a pre-release part (v1.0.1-rc.1). VERIFY.md says how to check all of it. Nothing here signs:
+# no code-signing certificate (design 006), and the owner signs SHA256SUMS offline afterwards
+# (scripts/sign-release.sh, RELEASING.md), so neither this workflow nor GitHub holds a key that can make a
+# companion install an update.
 name: release
 
 on:
@@ -61,10 +64,12 @@ jobs:
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*
-      - name: Publish a pre-release
+      # Stable companions (and the site's /api/v1/companion/latest) take full releases only.
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "${{ github.ref_name }}" dist/*
-          --repo "${{ github.repository }}" --prerelease --generate-notes
-          --title "${{ github.ref_name }}"
+          TAG: ${{ github.ref_name }}
+        run: |
+          kind=()
+          if [[ "$TAG" == *-* ]]; then kind=(--prerelease); fi
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" "${kind[@]}" --generate-notes --title "$TAG"

@@ -192,10 +192,11 @@ func askAtTerminal(prompt string) (string, error) {
 		return "", fmt.Errorf("a passphrase needs a terminal: %w", err)
 	}
 	defer tty.Close()
-	fmt.Fprint(tty, prompt)
+	// Echo goes off before the prompt shows, so nothing typed after it is ever shown.
 	if echo(tty, false) == nil {
 		defer echo(tty, true)
 	}
+	fmt.Fprint(tty, prompt)
 	line, err := bufio.NewReader(tty).ReadString('\n')
 	fmt.Fprintln(tty)
 	return strings.TrimRight(line, "\r\n"), err

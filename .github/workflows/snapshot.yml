@@ -1,0 +1,117 @@
+# Every push to main publishes a rolling snapshot of the companion, so the owner can try main on their
+# own machines before tagging it: the pre-release companion-snapshot, its tag moved to the pushed commit,
+# holding every file a release holds and their SHA256SUMS (release.yml). It is never marked latest, and
+# the site never names it, so Stable companions never see it; Snapshot companions ask GitHub for it.
+#
+# Its title is "Snapshot <version>", where <version> is <the last v tag>-snapshot.<commit time, UTC
+# yyyymmddHHMM>.<short sha>, for example v1.0.0-snapshot.202612051530.2ceabf9; the binaries are built
+# with it, and companions read it from the title. A snapshot installs itself only once the owner has
+# signed it (scripts/sign-release.sh companion-snapshot); publishing a new one removes the old signature.
+name: snapshot
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One snapshot at a time: a push while one publishes waits, and only the newest waiting push runs.
+concurrency:
+  group: companion-snapshot
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Snapshot version
+        id: plan
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || echo v0.0.0)
+          stamp=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d%H%M HEAD)
+          version="$last-snapshot.$stamp.$(git rev-parse --short=7 HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Snapshot $version of $GITHUB_SHA"
+
+  portable:
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test ./...
+      - run: make build VERSION=${{ needs.plan.outputs.version }} DIST=dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portable
+          path: dist/*
+
+  macos:
+    needs: plan
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: xcodebuild -version && go version
+      - run: make macos VERSION=${{ needs.plan.outputs.version }} DIST=dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/*
+
+  publish:
+    needs: [plan, portable, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: companion-snapshot
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum -- * | tee SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+      # The pre-release is made once and then kept: its tag moves to this commit and its files are
+      # replaced, so its URL stays the same. Every file the new build does not have goes after the upload,
+      # the previous SHA256SUMS.sig among them: until the owner signs again, the snapshot installs nowhere.
+      - name: Publish the companion-snapshot pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="An untested build of main, not a release: $VERSION, from $GITHUB_SHA. It is replaced on every push to main, and installs itself only once the owner has signed it. For the tested companion, take the latest release."
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 ||
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --title "Snapshot $VERSION" --notes "$notes"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+              --title "Snapshot $VERSION" --notes "$notes"
+          fi
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          keep=$(cd dist && ls)
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+            while read -r asset; do
+              if ! grep -qxF "$asset" <<< "$keep"; then
+                gh release delete-asset "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+              fi
+            done
