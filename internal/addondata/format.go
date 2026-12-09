@@ -38,13 +38,31 @@ package addondata
 // {}. Each flavour's file carries the list of its own client's locale, and none when its saves name no
 // locale or the server lists none for it.
 //
+// A plan's route and steps keep the server's field names (gf docs/api/companion.openapi.yaml,
+// CompanionRoutePlan), copper as integers, items, recipes and NPCs by ID; an optional number is left out
+// when absent and a flag written only when true:
+//
+//	<route> = { to=,cost=,back=,crafts=,training=[,unpricedSteps=][,gaps={{from=,to=},...}]
+//	            [,ranks={{rank=<string>,at=[,cost=][,level=]},...}]
+//	            [,recipesToBuy={{recipeId=,at=,itemId=,price=[,vendor=true]},...}]
+//	            [,trainers={{npcId=[,map=][,x=<decimal>][,y=<decimal>]},...}], steps={ <step>, ... } }
+//	<step>  = { from=,to=,recipeId=[,itemId=],crafts=,buyCrafts=,reagents={{itemId=,count=},...}[,cost=],
+//	            back=,sold="week"|"part"|"none"[,perWeek=][,learn=true][,trainingCost=]
+//	            [,buy=<purchase>][,tool=true][,buyTools={<purchase>,...}] }
+//	<purchase> = { itemId=,price=[,vendor=true] }
+//
+// A Forever realm is "". computedAt and scannedAt are epoch seconds; a trainer's x and y, percent of
+// the map, are the only numbers that are not integers. Plans that would take the file over its limit
+// are left out of it, with a warning.
+//
 // A realm or name outside ASCII is written byte by byte as \ddd escapes, which Lua reads back as the
-// same UTF-8. Keys and strings are quoted printable ASCII; every number is an integer Lua holds exactly.
+// same UTF-8. Keys and strings are quoted printable ASCII; every number but a trainer's x and y is an
+// integer Lua holds exactly.
 
 // formatVersion is Data.lua's v. It changes when an addon reading the file as it is would misread it:
 // a field removed, renamed or given another type, or the item figures reordered. A new optional field
 // does not, nor does dropping one an addon reads as absent: shared, characters, namesWanted, week,
-// units, sold, listed, volatile and dayPrice were each added at v = 1, and dings was dropped at it.
+// units, sold, listed, volatile, dayPrice and plans were each added at v = 1, and dings was dropped at it.
 const formatVersion = 1
 
 // The addon's folder, which only the companion writes, and its files.
@@ -84,4 +102,9 @@ const (
 	fieldQuests      = "quests"
 	fieldFactions    = "factions"
 	fieldMaps        = "maps"
+	// The plans table's fields; a route's, a step's and their lists' are written in plans.go as the
+	// server names them.
+	fieldPlans       = "plans"
+	fieldMarket      = "market"
+	fieldProfessions = "professions"
 )

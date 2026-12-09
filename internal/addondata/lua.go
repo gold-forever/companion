@@ -18,12 +18,15 @@ type limit struct{ data, market int }
 //	Retail, a 13k-item realm group: 1.28 MB (1.44 MB with every item volatile: a warning)
 //
 // A full list of names wanted (5 kinds of 2,000 IDs) adds 53 KB with Forever's IDs, 70 KB at 6 digits each.
+// The plans add about 9 KB a profession with 20 steps a route: 178 KB for 10 characters of two
+// professions, 890 KB for 50. A file they would take over the limit is written without them.
 var limits = map[string]limit{
 	"forever": {data: 2 << 20, market: 400 << 10},
 	"retail":  {data: 4 << 20, market: 1280 << 10},
 }
 
-// Lua writes the contract's table: one global of integers, booleans and quoted keys, nothing else.
+// Lua writes the contract's table: one global of integers, booleans, quoted strings and keys, and the
+// plans' map coordinates as decimals, nothing else.
 func Lua(a Answer) []byte {
 	var b strings.Builder
 	b.WriteString("-- Written by the Gold Forever companion and replaced on every refresh: do not edit.\n")
@@ -31,6 +34,7 @@ func Lua(a Answer) []byte {
 	fmt.Fprintf(&b, "  %s = %d,\n", fieldAt, a.At)
 	b.WriteString(sharedPart(a.Shared))
 	b.WriteString(charactersPart(a.Characters))
+	b.WriteString(plansPart(a.Plans))
 	b.WriteString(namesPart(a.Names))
 	fmt.Fprintf(&b, "  %s = {\n", fieldMarkets)
 	for _, p := range a.Markets {

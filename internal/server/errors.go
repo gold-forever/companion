@@ -51,6 +51,7 @@ func (e *RateLimitedError) Error() string {
 type unavailableError struct {
 	cause      error
 	retryAfter time.Duration
+	status     string // the answer's status, when the server gave one
 }
 
 func (e *unavailableError) Error() string { return "server unavailable: " + e.cause.Error() }

@@ -41,6 +41,9 @@ type Refresher struct {
 	// Characters fetches the account's characters, each game's written beside its prices; nil writes
 	// none.
 	Characters CharactersFetcher
+	// Plans fetches each of the account's characters' levelling plans, each game's written beside its
+	// prices; nil writes none.
+	Plans PlansFetcher
 	// Gap is the least time between two refreshes: pokes within it fold into one at its end.
 	Gap time.Duration
 
@@ -59,6 +62,7 @@ type held struct {
 	Dings      string          `json:"dings,omitempty"`
 	Shared     string          `json:"shared,omitempty"`
 	Characters string          `json:"characters,omitempty"`
+	Plans      string          `json:"plans,omitempty"`
 	Names      string          `json:"names,omitempty"`
 	State      json.RawMessage `json:"state,omitempty"`
 }
@@ -67,6 +71,7 @@ type held struct {
 type extras struct {
 	shared     *Shared
 	characters *Characters
+	plans      *Plans
 }
 
 // written is an answer a game's files were written from, under the ETag it came with.
@@ -127,14 +132,17 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 	byGame := flavoursByGame(r.Saves())
 	state := r.state()
 	var x extras
-	var sharedErr, charactersErr error
+	var sharedErr, charactersErr, plansErr error
 	if r.Shared != nil {
 		x.shared, sharedErr = accountState(ctx, r, state, sharedKey, "shared lists and profiles", r.Shared.SharedState, ParseShared, server.ErrNoShared)
 	}
 	if r.Characters != nil {
 		x.characters, charactersErr = accountState(ctx, r, state, charactersKey, "characters", r.Characters.Characters, ParseCharacters, server.ErrNoCharacters)
 	}
-	errs := []error{sharedErr, charactersErr}
+	if r.Plans != nil {
+		x.plans, plansErr = accountState(ctx, r, state, plansKey, "plans", r.Plans.Plans, ParsePlans, server.ErrNoPlans)
+	}
+	errs := []error{sharedErr, charactersErr, plansErr}
 	asked := map[string]bool{}
 	for _, game := range games {
 		flavours := byGame[game]
@@ -196,9 +204,10 @@ func accountState[T any](ctx context.Context, r *Refresher, state map[string]hel
 // is the fetch's.
 func (r *Refresher) refreshGame(ctx context.Context, game string, flavours map[string]flavour, state map[string]held, x extras, wanted map[string]*NamesWanted) error {
 	ask, label := r.askFor(game)
-	chars := x.characters.in(game)
+	chars, plans := x.characters.in(game), x.plans.in(game)
 	h, shared, characters, names := state[game], sharedPart(x.shared), charactersPart(chars), namesDigest(flavours, wanted)
-	current := h.Dings == "" && h.Shared == shared && h.Characters == characters && h.Names == names
+	plansSum := plansDigest(plans)
+	current := h.Dings == "" && h.Shared == shared && h.Characters == characters && h.Plans == plansSum && h.Names == names
 	last, inMemory := r.last[game]
 	inMemory = inMemory && last.ask == h.Ask && last.etag == h.ETag
 	etag := ""
@@ -224,7 +233,7 @@ func (r *Refresher) refreshGame(ctx context.Context, game string, flavours map[s
 			return nil
 		}
 	}
-	a.Shared, a.Characters = x.shared, chars
+	a.Shared, a.Characters, a.Plans = x.shared, chars, plans
 	luas, err := r.renderEach(game, a, flavours, wanted)
 	if err != nil {
 		r.refuse(game, label, err)
@@ -233,7 +242,7 @@ func (r *Refresher) refreshGame(ctx context.Context, game string, flavours map[s
 	if body != nil {
 		r.Report.fetched(game, OutcomeOK, nil)
 	}
-	state[game] = held{Ask: ask, ETag: etag, Shared: shared, Characters: characters, Names: names}
+	state[game] = held{Ask: ask, ETag: etag, Shared: shared, Characters: characters, Plans: plansSum, Names: names}
 	r.remember(game, written{ask: ask, etag: etag, answer: a})
 	r.writeInto(flavours, game, label, a, luas, wanted, state)
 	return nil
@@ -309,7 +318,7 @@ func items(a Answer) int {
 }
 
 // render writes a's Data.lua for game, refusing one over the game's file limit and warning of a market
-// over its budget.
+// over its budget. Plans that would take it over are left out, so they never hold the prices back.
 func (r *Refresher) render(game string, a Answer) ([]byte, error) {
 	lim := limits[game]
 	for _, p := range a.Markets {
@@ -318,6 +327,11 @@ func (r *Refresher) render(game string, a Answer) ([]byte, error) {
 		}
 	}
 	lua := Lua(a)
+	if len(lua) > lim.data && a.Plans != nil {
+		fmt.Fprintf(r.Out, "warning: the plans would take the Data.lua to %d bytes, over the %d-byte limit; it goes without them\n", len(lua), lim.data)
+		a.Plans = nil
+		lua = Lua(a)
+	}
 	if len(lua) > lim.data {
 		return nil, fmt.Errorf("the Data.lua would be %d bytes, over the %d-byte limit; the last good one stays", len(lua), lim.data)
 	}

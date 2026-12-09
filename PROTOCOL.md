@@ -328,3 +328,62 @@ If-None-Match: "<the ETag of the list held>"
 of its UTF-8 bytes. It is a new optional field, so `v` stays 1 and an addon that does not read it loads
 the file as before. A changed list rewrites the `Data.lua` of a game whose characters changed, even when
 the prices answer 304.
+
+## Your characters' levelling plans
+
+With every price refresh, one request for each of your characters' own levelling plans, so the addon's
+Path tab shows every step to 300 on both routes (auction and vendor), worked out on the site from the
+character's latest skill, known recipes and its market's prices (gf design 018, decisions 9–11).
+
+```http
+GET /api/v1/companion/plans
+Authorization: Bearer gf_...
+If-None-Match: "<the ETag of the plans held>"
+```
+
+- 200 `{"characters":[{"game":"forever","realm":"","name":"Goldsmith","market":"…","professions":[…]}, …]}`:
+  per character and profession its skill, when the plans were worked out, and both routes' steps,
+  ranks, recipes to buy and trainers; copper as whole numbers, items, recipes and NPCs by ID, no names.
+  The app checks it (an array of at most 2000 characters, each with a string `game`, `realm`, `name`
+  and `market`, every profession with both routes, numbers where numbers belong, `sold` one of `week`,
+  `part`, `none`, a trainer's `x` and `y` within 0–100); any fault keeps the last good plans (or writes
+  none). A character of a game the app does not know, with an empty name, or listed twice is left out
+  and the rest kept. Up to 8 MB; it is kept with its ETag in `prices.json`. 401 and 403 are as for prices.
+- 304: the plans held are still current; nothing is written.
+- 503 `prices loading`: the server is starting; the plans held stay, and the refresh is tried again
+  sooner, as after any failure the server may get over.
+- 503 `not set up`: a server without a planner; the plans held stay, and the refresh keeps its pace.
+- 404: a server from before the plans; `Data.lua` goes without them.
+
+A failed request never erases the plans written. `Data.lua` carries each game's own characters' plans
+beside `at`, keyed so the addon finds one by realm, name and skill line:
+
+```lua
+plans = {
+  [""] = {                                   -- the realm; a Forever realm is ""
+    ["Goldsmith"] = { market = "forever-EU-normal-horde", professions = {
+      [171] = { skill=150,computedAt=1796811300,scannedAt=1796806800,
+        auction = { to=300,cost=494112,back=588230,crafts=230,training=50000,
+                    ranks={{rank="Artisan",at=225,cost=50000,level=35}},
+                    recipesToBuy={{recipeId=6624,at=164,itemId=5642,price=1800,vendor=true}},
+                    trainers={{npcId=3347,map=1454,x=55.6,y=36.8}},steps={
+          {from=150,to=164,recipeId=7837,itemId=6371,crafts=23,buyCrafts=27,
+           reagents={{itemId=3371,count=1},{itemId=6359,count=2}},cost=2341,back=3446,sold="none",
+           learn=true,trainingCost=900},
+        } },
+        vendor = { … },
+      },
+    } },
+  },
+},
+```
+
+A route and a step keep the endpoint's field names; an optional number is left out when the server sent
+none (`scannedAt`, `unpricedSteps`, a step's `itemId`, `cost`, `perWeek`, `trainingCost`, a rank's `cost`
+and `level`, a trainer's `map`, `x`, `y`), a list when it sent none (`gaps`, `ranks`, `recipesToBuy`,
+`trainers`, `buyTools`), and a flag (`learn`, `tool`, `vendor`) unless true. `computedAt` and
+`scannedAt` are epoch seconds. It is a new optional field, so `v` stays 1. The plans are counted in the
+game's file limit: about 9 KB a profession at 20 steps a route, 178 KB for 10 characters of two
+professions; plans that would take the file over its limit are left out of it, with a warning, so they
+never hold the prices back. Changed plans rewrite the `Data.lua` of their game even when the prices
+answer 304.

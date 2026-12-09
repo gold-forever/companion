@@ -484,6 +484,26 @@ func TestTheUploadsWriteTheAccountsCharactersBesideThePrices(t *testing.T) {
 	}
 }
 
+func TestTheUploadsWriteTheCharactersPlansBesideThePrices(t *testing.T) {
+	c, save := fixture(t)
+	srv := &fakeServer{
+		prices: func(context.Context) ([]byte, string, error) { return []byte(twoItems), `"e1"`, nil },
+		plans: func() ([]byte, string, error) {
+			return []byte(`{"characters":[{"game":"forever","realm":"","name":"Goldsmith","market":"forever-EU-normal-horde","professions":[]}]}`), `"p1"`, nil
+		},
+	}
+
+	if err := NewUploads(c.parts(fakeConnection{srv, validToken})).refresher.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	flavour := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(save)))))
+	lua, _ := os.ReadFile(filepath.Join(flavour, "Interface", "AddOns", "GoldForever_Data", "Data.lua"))
+	if !strings.Contains(string(lua), `["Goldsmith"] = { market = "forever-EU-normal-horde", professions = {`) {
+		t.Fatalf("Data.lua =\n%s", lua)
+	}
+}
+
 func TestTheUploadLoopEndsOnlyOnceItsPriceLoopHasEnded(t *testing.T) {
 	c, _ := fixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -535,7 +555,7 @@ func TestCheckingForAnUpdateShowsANewerReleaseOnly(t *testing.T) {
 
 // refresher keeps the account's prices and shared lists and profiles in the game, fetched with f and s.
 func (c *App) refresher(f addondata.Fetcher, s addondata.SharedFetcher) *addondata.Refresher {
-	return c.parts(nil).refresher(f, s, nil)
+	return c.parts(nil).refresher(f, s, nil, nil)
 }
 
 // Settings from an older companion may name an http site elsewhere: the page says so at start, and

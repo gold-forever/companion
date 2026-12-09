@@ -14,12 +14,13 @@ import (
 )
 
 // Server is what the uploads ask of the Gold Forever server: to take a save, the prices, shared
-// lists and the account's characters they keep in the game, and the stream that signals their changes.
+// lists, the account's characters and their levelling plans they keep in the game, and the stream that signals their changes.
 type Server interface {
 	core.Uploader
 	addondata.Fetcher
 	addondata.SharedFetcher
 	addondata.CharactersFetcher
+	addondata.PlansFetcher
 	eventSource
 }
 
@@ -56,7 +57,7 @@ func NewUploads(p Parts) *Uploads {
 			Backups:  p.Backups, Log: p.Log, Refused: p.Refused, Watcher: watch.New(pollEvery),
 			Saves: p.Saves, IsOff: p.IsOff, Out: p.Out, Imported: announce,
 		},
-		refresher: p.refresher(p.Server, p.Server, p.Server),
+		refresher: p.refresher(p.Server, p.Server, p.Server, p.Server),
 		listener:  p.listener(announce),
 		imported:  imported,
 	}
@@ -89,11 +90,11 @@ func (p Parts) carries(market string) bool {
 	return none
 }
 
-// refresher keeps the account's prices, shared lists and profiles and characters in the game, fetched
-// with f, s and ch.
-func (p Parts) refresher(f addondata.Fetcher, s addondata.SharedFetcher, ch addondata.CharactersFetcher) *addondata.Refresher {
+// refresher keeps the account's prices, shared lists and profiles, characters and their plans in the
+// game, fetched with f, s, ch and pl.
+func (p Parts) refresher(f addondata.Fetcher, s addondata.SharedFetcher, ch addondata.CharactersFetcher, pl addondata.PlansFetcher) *addondata.Refresher {
 	return &addondata.Refresher{
-		Fetcher: f, Shared: s, Characters: ch, Saves: p.Saves, Market: p.Market,
+		Fetcher: f, Shared: s, Characters: ch, Plans: pl, Saves: p.Saves, Market: p.Market,
 		State: filepath.Join(p.DataDir, pricesState), Out: p.Out, Report: p.Report, Gap: rewriteGap,
 	}
 }

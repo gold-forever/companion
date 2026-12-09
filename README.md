@@ -23,6 +23,9 @@ and right after each of your uploads, the companion fetches the prices of your
 characters' markets (each realm and faction you play, Forever and retail) and writes them into a
 small addon, `GoldForever_Data`, in your game folder. The Gold Forever addon (0.15.0 or newer) shows
 them in item tooltips.
+Beside the prices it writes your characters across your WoW accounts and, for each character's
+professions, its own levelling plan to 300 on the auction and the vendor route, as the site's "your
+plan" works it out, for the addon's Path tab.
 
 - **The first time, restart the game fully** (quit and start it again). WoW only sees a new addon
   folder at start, so `/reload` is not enough the first time.

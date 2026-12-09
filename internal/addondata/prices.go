@@ -55,6 +55,7 @@ type Answer struct {
 	Markets    []Prices
 	Shared     *Shared
 	Characters *Characters
+	Plans      *Plans
 	Names      *NamesWanted
 }
 

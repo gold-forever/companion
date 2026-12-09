@@ -106,7 +106,7 @@ func answer(res *http.Response, body []byte) (Answer, error) {
 		return a, &RefusedError{res.StatusCode, reasonOf(refusal)}
 	case res.StatusCode >= 500:
 		wait, _ := retryAfter(res.Header.Get("Retry-After"))
-		return a, &unavailableError{withReason(fmt.Sprintf("status %d", res.StatusCode), refusal.Reason), wait}
+		return a, &unavailableError{withReason(fmt.Sprintf("status %d", res.StatusCode), refusal.Reason), wait, refusal.Status}
 	default:
 		return a, &unavailableError{cause: fmt.Errorf("unexpected answer %d", res.StatusCode)}
 	}
