@@ -65,7 +65,14 @@ jobs:
           plutil -lint "$app/Contents/Info.plist"
           test "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" = true
           test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.evensberget.gold-forever-companion
-          cmp "$app/Contents/MacOS/gold-forever-companion" out/gold-forever-companion-macos-universal
+          # The .app's signature binds its Info.plist, so the two signed files differ; with the signatures
+          # stripped they must be the same program (VERIFY.md).
+          cp "$app/Contents/MacOS/gold-forever-companion" "$RUNNER_TEMP/app-binary"
+          cp out/gold-forever-companion-macos-universal "$RUNNER_TEMP/bare-binary"
+          codesign --remove-signature "$RUNNER_TEMP/app-binary"
+          codesign --remove-signature "$RUNNER_TEMP/bare-binary"
+          cmp "$RUNNER_TEMP/app-binary" "$RUNNER_TEMP/bare-binary"
+          codesign --verify --deep --strict "$app"
           lipo -archs "$app/Contents/MacOS/gold-forever-companion"
           hdiutil detach "$mount"
 
