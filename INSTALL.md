@@ -45,6 +45,11 @@ exactly what it did and where. If Microsoft Defender blocks it ("This program is
 **Why macOS warns:** the app isn't notarized by Apple, which needs a paid Apple developer account.
 Newer macOS versions no longer offer right-click → Open for this, so step 4 is the way.
 
+**When macOS asks for access:** with World of Warcraft on an external drive, macOS asks once whether
+Gold Forever Companion may access files on a removable volume; allow it, and it keeps the answer. The
+app is signed ad-hoc (no Apple Developer ID, see [VERIFY.md](VERIFY.md#macos-best-effort)), so macOS
+knows a new version as a new program: after each update it asks once more.
+
 ## Linux
 
 1. Download `gold-forever-companion-linux-amd64` (or `-arm64`) from the
@@ -87,7 +92,8 @@ companion downloads the new version, checks it, replaces itself and starts again
 the new version. It installs only a version the developer has signed (see
 [VERIFY.md](VERIFY.md#3-that-the-developer-signed-it-sha256sumssig)); for anything else, the page links
 the release to download it by hand. On a Mac, move the app to Applications first: a copy run from the
-disk image cannot replace itself.
+disk image cannot replace itself. On a Mac, macOS asks once more for access to a removable volume
+after an update (see [macOS](#macos)).
 
 **Settings → Companion updates** picks **Stable** (releases, the default) or **Snapshot** (the latest
 build of the main branch as well, for trying a version before it is released). Back on Stable you stay

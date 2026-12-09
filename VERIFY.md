@@ -1,6 +1,7 @@
 # Checking a release
 
-The companion is not signed with a Windows or Apple certificate. These checks replace one: they show
+The companion is not signed with a Windows or Apple certificate (the Mac app is signed ad-hoc, which
+names it but vouches for no one: see macOS below). These checks replace one: they show
 that a file came from this repository, that this source makes exactly that file, and that the
 developer signed the release. You can run any of them. None needs an account with us.
 
@@ -68,11 +69,20 @@ podman run --rm -v "$PWD":/src:z -w /src docker.io/library/golang:1.27.3 make re
 
 `GoldForever-Companion.dmg` holds `Gold Forever Companion.app`, and the program inside it is one
 universal binary built on GitHub's Mac runner with cgo. The release also publishes that binary on its
-own, as `gold-forever-companion-macos-universal`, so you can check the one you run:
+own, as `gold-forever-companion-macos-universal`, so you can check the one you run.
+
+Both are signed **ad-hoc** with `codesign` under the identifier `com.evensberget.gold-forever-companion`:
+no Apple Developer ID and no notarization, so the signature names the app to macOS but vouches for no
+one. It is what lets macOS keep its privacy permissions (a removable volume, Full Disk Access) for the
+app. `codesign -dv "/Applications/Gold Forever Companion.app"` shows the identifier, and
+`codesign --verify --deep --strict` on the app passes. The app's signature also seals its Info.plist,
+so the binary inside the app differs from the bare one by its signature only; compare them without it:
 
 ```sh
-cmp "/Applications/Gold Forever Companion.app/Contents/MacOS/gold-forever-companion" \
-    gold-forever-companion-macos-universal && echo "the same bytes"
+cp "/Applications/Gold Forever Companion.app/Contents/MacOS/gold-forever-companion" app-binary
+cp gold-forever-companion-macos-universal bare-binary
+codesign --remove-signature app-binary && codesign --remove-signature bare-binary
+cmp app-binary bare-binary && echo "the same program"
 ```
 
 Then check that binary's attestation (section 1). The `.dmg` itself is never byte for byte

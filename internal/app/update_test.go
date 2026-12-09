@@ -441,8 +441,8 @@ func ptr(s string) *string { return &s }
 
 const macFile = "gold-forever-companion-macos-universal"
 
-// On a Mac the .app stays where the player put it: its binary is replaced in place and started, and
-// the new copy stops this one and takes over its tab.
+// On a Mac the .app stays where the player put it: its binary is replaced in place, the app re-signed
+// so its seal holds again, and started, and the new copy stops this one and takes over its tab.
 func TestOnAMacTheAppsBinaryIsReplacedAndRestarted(t *testing.T) {
 	c, _ := fixture(t)
 	companion := "the new universal companion"
@@ -453,9 +453,19 @@ func TestOnAMacTheAppsBinaryIsReplacedAndRestarted(t *testing.T) {
 	c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
 	c.releaseFile, c.running = macFile, app
 	c.tab = instance.Info{Port: 50123, Secret: "0123456789abcdef"}
-	var restarted []string
+	var restarted, resigned []string
 	var handed instance.Info
+	c.resign = func(exe string) error {
+		if got, _ := os.ReadFile(exe); string(got) != companion {
+			t.Errorf("re-signed before the new binary was in place: %q", got)
+		}
+		resigned = append(resigned, exe)
+		return nil
+	}
 	c.restart = func(exe string) error {
+		if len(resigned) == 0 {
+			t.Error("restarted before the app was re-signed")
+		}
 		restarted = append(restarted, exe)
 		handed, _ = takeTab(c.dataDir, time.Now())
 		return nil
@@ -475,6 +485,9 @@ func TestOnAMacTheAppsBinaryIsReplacedAndRestarted(t *testing.T) {
 	if info, _ := os.Stat(app); info.Mode().Perm()&0o100 == 0 {
 		t.Error("the new binary is not executable")
 	}
+	if len(resigned) != 1 || resigned[0] != app {
+		t.Errorf("re-signed %v", resigned)
+	}
 	if len(restarted) != 1 || restarted[0] != app || handed.Port != 50123 {
 		t.Errorf("restarted %v, handed %+v", restarted, handed)
 	}
@@ -493,6 +506,7 @@ func TestOnAMacABadDownloadLeavesTheAppAlone(t *testing.T) {
 	c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
 	c.releaseFile, c.running = macFile, app
 	c.restart = func(string) error { t.Error("restarted"); return nil }
+	c.resign = func(string) error { t.Error("re-signed"); return nil }
 	c.CheckForUpdate(t.Context())
 
 	if err := c.Update(t.Context()); !errors.Is(err, ErrChecksum) {

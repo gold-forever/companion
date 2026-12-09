@@ -157,7 +157,8 @@ func (c *App) updateFrom(ctx context.Context, fromPage bool) error {
 
 // install downloads version's file from downloads and installs it, once SHA256SUMS is signed for
 // version and vouches for the file. Windows and Linux run the download, which installs itself over this
-// copy as a double-click on it would; a Mac replaces the app's binary where it is and starts it.
+// copy as a double-click on it would; a Mac replaces the app's binary where it is, re-signs the app and
+// starts it.
 func (c *App) install(ctx context.Context, downloads, version string, fromPage bool) error {
 	sums, err := c.download(ctx, downloads+checksums, maxChecksums)
 	if err != nil {
@@ -187,6 +188,11 @@ func (c *App) install(ctx context.Context, downloads, version string, fromPage b
 	}
 	if err := writeExecutable(path, data); err != nil {
 		return err
+	}
+	if c.layout.Exe == "" {
+		// Best effort: the new binary runs either way, and an app whose seal no longer holds only costs
+		// the player macOS's privacy prompts once more.
+		_ = c.resign(path)
 	}
 	if fromPage {
 		if err := keepTab(c.dataDir, c.tab); err != nil {

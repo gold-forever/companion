@@ -87,6 +87,8 @@ type App struct {
 	runInstaller func(path string) error
 	// restart starts the binary an update replaced in place (macOS), which stops this copy.
 	restart func(exe string) error
+	// resign re-signs the macOS app around a binary an update replaced, so the app's seal holds again.
+	resign func(exe string) error
 	// signingKey is the owner's release signing key built in: nil where none is, and then nothing installs.
 	signingKey ed25519.PublicKey
 	// updateTag is where the build the last check offered has its files on GitHub.
@@ -157,6 +159,7 @@ func newApp(o appOptions) *App {
 		releaseFile:  releaseFile(goos, runtime.GOARCH),
 		runInstaller: install.Run,
 		restart:      install.Restart,
+		resign:       install.Resign,
 		ask: func(ctx context.Context, message, yes, no string) bool {
 			return alert.Ask(ctx, "Gold Forever Companion", message, yes, no)
 		},

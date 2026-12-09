@@ -26,7 +26,7 @@ WINDOWS_LDFLAGS := $(LDFLAGS) -H=windowsgui
 # it (internal/build/winres): the linker takes any .syso beside the main package.
 WINRES := cmd/$(NAME)/rsrc_windows
 
-.PHONY: build macos test vet reproduce clean
+.PHONY: build macos macos-check test vet reproduce clean
 
 build:
 	@mkdir -p $(DIST)
@@ -44,12 +44,16 @@ build:
 
 # The universal binary goes out as it is, for VERIFY.md, and inside the .app, which the .dmg holds.
 # The .app's executable keeps the binary's name: the LaunchAgent records the running path.
+# Both are signed ad-hoc (no Apple Developer ID) under BUNDLE_ID, so macOS's privacy grants (removable
+# volumes, Full Disk Access) attach to the app, not to the linker's "a.out"; the bare binary is signed
+# too because a Mac's self-update installs it into the .app (internal/app/update.go).
 macos:
 	@mkdir -p $(DIST) build-macos
 	@for arch in arm64 amd64; do \
 		CGO_ENABLED=1 GOOS=darwin GOARCH=$$arch go build -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o build-macos/$$arch ./cmd/$(NAME) || exit 1; \
 	done
 	lipo -create -output $(DIST)/$(NAME)-macos-universal build-macos/arm64 build-macos/amd64
+	codesign --force --sign - --identifier $(BUNDLE_ID) $(DIST)/$(NAME)-macos-universal
 	@rm -r -f "build-macos/$(APP).app" && mkdir -p "build-macos/$(APP).app/Contents/MacOS"
 	cp $(DIST)/$(NAME)-macos-universal "build-macos/$(APP).app/Contents/MacOS/$(NAME)"
 	@short=$$(echo $(VERSION) | sed 's/^v//'); printf '%s\n' \
@@ -65,12 +69,24 @@ macos:
 		'<key>LSMinimumSystemVersion</key><string>11.0</string>' \
 		'<key>LSUIElement</key><true/>' \
 		'</dict></plist>' > "build-macos/$(APP).app/Contents/Info.plist"
+	codesign --force --sign - "build-macos/$(APP).app"
+	@$(MAKE) --no-print-directory macos-check DIST=$(DIST)
 	@rm -r -f build-macos/dmg && mkdir build-macos/dmg
 	cp -R "build-macos/$(APP).app" build-macos/dmg/
 	ln -s /Applications build-macos/dmg/Applications
 	# hdiutil sizes an image from -srcfolder alone and can come out too small for its content, which then
 	# reads as a corrupt image; the size is given, the content plus a margin.
 	hdiutil create -volname "$(APP)" -srcfolder build-macos/dmg -size $$(( $$(du -sm build-macos/dmg | cut -f1) + 16 ))m -fs HFS+ -format UDZO -ov $(DIST)/GoldForever-Companion.dmg
+
+# Fails unless the .app and the bare binary are signed under BUNDLE_ID and the .app's seal holds.
+macos-check:
+	codesign --verify --deep --strict --verbose=2 "build-macos/$(APP).app"
+	codesign --verify --strict --verbose=2 $(DIST)/$(NAME)-macos-universal
+	@for f in "build-macos/$(APP).app" $(DIST)/$(NAME)-macos-universal; do \
+		codesign -d --verbose=2 "$$f" 2>&1 | grep -qx 'Identifier=$(BUNDLE_ID)' || { echo "$$f is not signed as $(BUNDLE_ID)"; exit 1; }; \
+	done
+	@codesign -d --verbose=2 "build-macos/$(APP).app" 2>&1 | grep -q '^Info.plist entries=' || { echo "the .app's Info.plist is not bound"; exit 1; }
+	@codesign -d --verbose=2 "build-macos/$(APP).app" 2>&1 | grep -q '^Sealed Resources' || { echo "the .app has no sealed resources"; exit 1; }
 
 test:
 	go test ./...

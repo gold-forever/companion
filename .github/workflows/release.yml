@@ -1,8 +1,9 @@
 # A tag (v1.0.0) builds every file a player downloads (GoldForever-Companion.exe, GoldForever-Companion.dmg,
 # the Linux binaries), writes SHA256SUMS, attests each file's build provenance (who built it, from which
 # commit, with which workflow), and publishes the release: a full release for v1.0.0, a pre-release for
-# a tag with a pre-release part (v1.0.1-rc.1). VERIFY.md says how to check all of it. Nothing here signs:
-# no code-signing certificate (design 006), and the owner signs SHA256SUMS offline afterwards
+# a tag with a pre-release part (v1.0.1-rc.1). VERIFY.md says how to check all of it. No code-signing
+# certificate (design 006): the Mac files are only signed ad-hoc (make macos), before SHA256SUMS is
+# written, so it covers the signed bytes; and the owner signs SHA256SUMS offline afterwards
 # (scripts/sign-release.sh, RELEASING.md), so neither this workflow nor GitHub holds a key that can make a
 # companion install an update.
 name: release
@@ -43,6 +44,9 @@ jobs:
           cache: false
       - run: xcodebuild -version && go version
       - run: make macos VERSION=${{ github.ref_name }} DIST=dist
+      # Fails the release unless the .app and the bare binary are signed as the app's bundle identifier,
+      # which macOS's privacy permissions are kept for.
+      - run: make macos-check DIST=dist && codesign -dv --verbose=2 "build-macos/Gold Forever Companion.app"
       - uses: actions/upload-artifact@v7
         with:
           name: macos

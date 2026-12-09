@@ -275,3 +275,18 @@ func xdg(e Env, variable, fallback string) string {
 	}
 	return filepath.Join(e.Home, fallback)
 }
+
+// Resign signs the macOS app around exe again, ad-hoc, after an update replaced exe: the release's
+// binary is signed on its own, so the app's seal no longer covers it. codesign takes the identifier
+// from the app's Info.plist. A binary outside an app has no seal, and is left alone.
+func Resign(exe string) error {
+	contents := filepath.Dir(filepath.Dir(exe))
+	app := filepath.Dir(contents)
+	if filepath.Base(filepath.Dir(exe)) != "MacOS" || filepath.Base(contents) != "Contents" || filepath.Ext(app) != ".app" {
+		return nil
+	}
+	if out, err := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", app).CombinedOutput(); err != nil {
+		return fmt.Errorf("could not re-sign %s: %w: %s", app, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
