@@ -21,7 +21,7 @@ type CharactersFetcher interface {
 
 // Characters is the account's own characters on every WoW account linked to it, in the server's order,
 // so the addon knows mail to any of them as mail to its own. Skipped counts those left out: of a game
-// the companion does not know, or with a realm or name no character has.
+// the companion does not know, or with a realm or name no character has (a Forever realm is "").
 type Characters struct {
 	List    []Character
 	Skipped int
@@ -53,7 +53,8 @@ type rawCharacter struct {
 
 // ParseCharacters checks the server's list of characters: an array of at most maxCharacters, each with
 // a string game, realm and name. Any field out of shape refuses all of it; a character of another game
-// or with a realm or name no character has is only skipped, and one named twice is kept once.
+// or with a realm or name no character has (a Forever realm is "") is only skipped, and one named twice
+// is kept once.
 func ParseCharacters(body []byte) (Characters, error) {
 	var raw rawCharacters
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -78,7 +79,7 @@ func ParseCharacters(body []byte) (Characters, error) {
 		}
 		ch := Character{Game: *raw.Game, Realm: *raw.Realm, Name: *raw.Name}
 		switch {
-		case !slices.Contains(games, ch.Game) || !writable(ch.Realm) || !writable(ch.Name):
+		case !slices.Contains(games, ch.Game) || !characterRealm(ch.Game, ch.Realm) || !writable(ch.Name):
 			c.Skipped++
 		case !slices.Contains(c.List, ch):
 			c.List = append(c.List, ch)
@@ -91,6 +92,15 @@ func ParseCharacters(body []byte) (Characters, error) {
 // no control characters.
 func writable(s string) bool {
 	return s != "" && len(s) <= maxNameBytes && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// characterRealm says whether realm can be a character's of game: writable, or "" on Forever, which
+// hides realm names (GetRealmName() is "" in game).
+func characterRealm(game, realm string) bool {
+	if game == "forever" {
+		return realmWritable(realm)
+	}
+	return writable(realm)
 }
 
 // note is what the companion's log says once of a list received with characters left out; empty when

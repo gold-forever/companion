@@ -320,9 +320,11 @@ If-None-Match: "<the ETag of the list held>"
 - 200 `{"characters":[{"game":"forever","realm":"Soulseeker","name":"Goldsmith"}, …]}`: each
   character's game, realm and name, nothing more. The app checks it (an array of at most 2000, each with
   a string `game`, `realm` and `name`); any fault keeps the last good list (or writes none), as does a
-  failed request. A character of a game the app does not know, or with an empty realm or name, one over
-  64 bytes or one with a control character, is left out and the rest kept; one listed twice is written
-  once. Up to 256 KB; it is kept with its ETag in `prices.json`. 401 and 403 are as for prices.
+  failed request. A character of a game the app does not know, with an empty name, an empty realm outside
+  Forever, a realm or name over 64 bytes or one with a control character, is left out and the rest kept;
+  one listed twice is written once. A Forever realm is `""`, as `GetRealmName()` is in game, and is
+  written as `realm = ""`. Up to 256 KB; it is kept with its ETag in `prices.json`. 401 and 403 are as
+  for prices.
 - 304: the list held is still current.
 - 404: a server from before the list; no list: `Data.lua` goes without one, and the addon knows only the
   characters of its own saves.

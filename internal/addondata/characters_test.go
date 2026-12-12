@@ -92,15 +92,16 @@ func TestParseCharactersTakesTheMost(t *testing.T) {
 }
 
 var unreadableCharacters = map[string]string{
-	"an unknown game":        character(`"classic"`, `"R"`, `"N"`),
-	"an empty realm":         character(`"forever"`, `""`, `"N"`),
-	"an empty name":          character(`"forever"`, `"R"`, `""`),
-	"a newline in a name":    character(`"forever"`, `"R"`, `"N\n"`),
-	"a NUL in a realm":       character(`"forever"`, `"R\u0000"`, `"N"`),
-	"a DEL in a name":        character(`"forever"`, `"R"`, `"N\u007f"`),
-	"a C1 control in a name": character(`"forever"`, `"R"`, `"N\u0085"`),
-	"a realm over 64 bytes":  character(`"forever"`, `"`+strings.Repeat("r", maxNameBytes+1)+`"`, `"N"`),
-	"a name over 64 bytes":   character(`"forever"`, `"R"`, `"`+strings.Repeat("é", maxNameBytes/2+1)+`"`),
+	"an unknown game":         character(`"classic"`, `"R"`, `"N"`),
+	"a retail empty realm":    character(`"retail"`, `""`, `"N"`),
+	"an empty realm and name": character(`"forever"`, `""`, `""`),
+	"an empty name":           character(`"forever"`, `"R"`, `""`),
+	"a newline in a name":     character(`"forever"`, `"R"`, `"N\n"`),
+	"a NUL in a realm":        character(`"forever"`, `"R\u0000"`, `"N"`),
+	"a DEL in a name":         character(`"forever"`, `"R"`, `"N\u007f"`),
+	"a C1 control in a name":  character(`"forever"`, `"R"`, `"N\u0085"`),
+	"a realm over 64 bytes":   character(`"forever"`, `"`+strings.Repeat("r", maxNameBytes+1)+`"`, `"N"`),
+	"a name over 64 bytes":    character(`"forever"`, `"R"`, `"`+strings.Repeat("é", maxNameBytes/2+1)+`"`),
 }
 
 func TestParseCharactersSkipsOnlyACharacterItCannotWrite(t *testing.T) {
@@ -111,6 +112,47 @@ func TestParseCharactersSkipsOnlyACharacterItCannotWrite(t *testing.T) {
 		want := Characters{List: []Character{{Game: "forever", Realm: "Soulseeker", Name: "Goldsmith"}}, Skipped: 1}
 		if err != nil || !reflect.DeepEqual(c, want) {
 			t.Errorf("%s: ParseCharacters = %+v, %v; want %+v", name, c, err, want)
+		}
+	}
+}
+
+// Forever hides realm names: in game its realm is "", and so is the server's.
+func TestParseCharactersKeepsAForeverCharacterOfTheEmptyRealm(t *testing.T) {
+	c, err := ParseCharacters([]byte(emptyRealmCharacters))
+	if err != nil || !reflect.DeepEqual(c, wantEmptyRealmCharacters) {
+		t.Fatalf("ParseCharacters = %+v, %v", c, err)
+	}
+}
+
+const emptyRealmCharacters = `{"characters":[{"game":"forever","realm":"","name":"Bankalt"},{"game":"retail","realm":"","name":"Tradealt"}]}`
+
+var wantEmptyRealmCharacters = Characters{List: []Character{{Game: "forever", Realm: "", Name: "Bankalt"}}, Skipped: 1}
+
+// LuaJIT runs testdata/check_own_mail.lua, the addon's mail matching, and testdata/check.lua, an addon
+// that reads only the prices, on a file with a Forever character of the empty realm.
+func TestAForeverCharacterOfTheEmptyRealmIsYourOwnToTheAddonsMail(t *testing.T) {
+	luajit, err := exec.LookPath("luajit")
+	if err != nil {
+		t.Skip("no luajit here: run testdata/check_own_mail.lua and testdata/check.lua on a Data.lua with realm \"\"")
+	}
+	c, err := ParseCharacters([]byte(emptyRealmCharacters))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := mustParse(t, canned(t))
+	a.Characters = c.in("forever")
+	lua := Lua(a)
+	if !bytes.Contains(lua, []byte(`{ realm = "", name = "Bankalt" },`)) {
+		t.Fatalf("Data.lua does not hold the character:\n%s", lua)
+	}
+	path := filepath.Join(t.TempDir(), "Data.lua")
+	if err := os.WriteFile(path, lua, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []string{"check_own_mail.lua", "check.lua"} {
+		out, err := exec.Command(luajit, filepath.Join("testdata", check), path).CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != "ok" {
+			t.Fatalf("luajit %s: %v\n%s", check, err, out)
 		}
 	}
 }
@@ -225,6 +267,7 @@ func FuzzCharacterNames(f *testing.F) {
 	for _, s := range []string{"Goldsmith", "Ærendil", `"]] .. os.exit() --`, "N\\", "N\n", "N\x00", "N\x7f", "\xff", "Zul'jin", "Aggra (Português)", ""} {
 		f.Add(s, "Soulseeker")
 	}
+	f.Add("Bankalt", "")
 	f.Fuzz(func(t *testing.T, name, realm string) {
 		qn, _ := json.Marshal(name)
 		qr, _ := json.Marshal(realm)
@@ -236,7 +279,7 @@ func FuzzCharacterNames(f *testing.F) {
 			t.Fatalf("read as %+v", c)
 		}
 		for _, ch := range c.List {
-			if !utf8.ValidString(ch.Name) || !utf8.ValidString(ch.Realm) || ch.Name == "" || ch.Realm == "" {
+			if !utf8.ValidString(ch.Name) || !utf8.ValidString(ch.Realm) || ch.Name == "" || (ch.Realm == "" && ch.Game != "forever") {
 				t.Fatalf("kept %+v", ch)
 			}
 		}
