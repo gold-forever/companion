@@ -20,6 +20,8 @@ type limit struct{ data, market int }
 // A full list of names wanted (5 kinds of 2,000 IDs) adds 53 KB with Forever's IDs, 70 KB at 6 digits each.
 // The plans add about 9 KB a profession with 20 steps a route: 178 KB for 10 characters of two
 // professions, 890 KB for 50. A file they would take over the limit is written without them.
+// The candles add about 460 bytes an item with 14 full days at 5 g: 166 KB a market for the 360 items
+// of the server's 150 KB of JSON, 277 KB for 600. Over the limit they lose their least relevant items.
 var limits = map[string]limit{
 	"forever": {data: 2 << 20, market: 400 << 10},
 	"retail":  {data: 4 << 20, market: 1280 << 10},
@@ -35,6 +37,7 @@ func Lua(a Answer) []byte {
 	b.WriteString(sharedPart(a.Shared))
 	b.WriteString(charactersPart(a.Characters))
 	b.WriteString(plansPart(a.Plans))
+	b.WriteString(candlesPart(a.Candles))
 	b.WriteString(namesPart(a.Names))
 	fmt.Fprintf(&b, "  %s = {\n", fieldMarkets)
 	for _, p := range a.Markets {

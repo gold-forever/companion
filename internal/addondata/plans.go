@@ -420,10 +420,13 @@ func optFloat(b *strings.Builder, key string, v *float64) {
 
 // plansDigest stands for the plans entry in the state file, which would otherwise hold it whole; empty
 // for none.
-func plansDigest(p *Plans) string {
-	if p == nil {
+func plansDigest(p *Plans) string { return digest(plansPart(p)) }
+
+// digest stands for a part of Data.lua in the state file; empty for an empty part, one not written.
+func digest(part string) string {
+	if part == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(plansPart(p)))
+	sum := sha256.Sum256([]byte(part))
 	return hex.EncodeToString(sum[:])
 }

@@ -44,6 +44,9 @@ type Refresher struct {
 	// Plans fetches each of the account's characters' levelling plans, each game's written beside its
 	// prices; nil writes none.
 	Plans PlansFetcher
+	// Candles fetches the day candles of the account's items, each game's markets' written beside its
+	// prices; nil writes none.
+	Candles CandlesFetcher
 	// Gap is the least time between two refreshes: pokes within it fold into one at its end.
 	Gap time.Duration
 
@@ -63,6 +66,7 @@ type held struct {
 	Shared     string          `json:"shared,omitempty"`
 	Characters string          `json:"characters,omitempty"`
 	Plans      string          `json:"plans,omitempty"`
+	Candles    string          `json:"candles,omitempty"`
 	Names      string          `json:"names,omitempty"`
 	State      json.RawMessage `json:"state,omitempty"`
 }
@@ -72,6 +76,7 @@ type extras struct {
 	shared     *Shared
 	characters *Characters
 	plans      *Plans
+	candles    *Candles
 }
 
 // written is an answer a game's files were written from, under the ETag it came with.
@@ -132,7 +137,7 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 	byGame := flavoursByGame(r.Saves())
 	state := r.state()
 	var x extras
-	var sharedErr, charactersErr, plansErr error
+	var sharedErr, charactersErr, plansErr, candlesErr error
 	if r.Shared != nil {
 		x.shared, sharedErr = accountState(ctx, r, state, sharedKey, "shared lists and profiles", r.Shared.SharedState, ParseShared, server.ErrNoShared)
 	}
@@ -142,7 +147,10 @@ func (r *Refresher) Refresh(ctx context.Context) error {
 	if r.Plans != nil {
 		x.plans, plansErr = accountState(ctx, r, state, plansKey, "plans", r.Plans.Plans, ParsePlans, server.ErrNoPlans)
 	}
-	errs := []error{sharedErr, charactersErr, plansErr}
+	if r.Candles != nil {
+		x.candles, candlesErr = accountState(ctx, r, state, candlesKey, "candles", r.Candles.Candles, ParseCandles, server.ErrNoCandles)
+	}
+	errs := []error{sharedErr, charactersErr, plansErr, candlesErr}
 	asked := map[string]bool{}
 	for _, game := range games {
 		flavours := byGame[game]
@@ -204,10 +212,11 @@ func accountState[T any](ctx context.Context, r *Refresher, state map[string]hel
 // is the fetch's.
 func (r *Refresher) refreshGame(ctx context.Context, game string, flavours map[string]flavour, state map[string]held, x extras, wanted map[string]*NamesWanted) error {
 	ask, label := r.askFor(game)
-	chars, plans := x.characters.in(game), x.plans.in(game)
+	chars, plans, candles := x.characters.in(game), x.plans.in(game), x.candles.in(game)
 	h, shared, characters, names := state[game], sharedPart(x.shared), charactersPart(chars), namesDigest(flavours, wanted)
-	plansSum := plansDigest(plans)
-	current := h.Dings == "" && h.Shared == shared && h.Characters == characters && h.Plans == plansSum && h.Names == names
+	plansSum, candlesSum := plansDigest(plans), candlesDigest(candles)
+	current := h.Dings == "" && h.Shared == shared && h.Characters == characters && h.Plans == plansSum &&
+		h.Candles == candlesSum && h.Names == names
 	last, inMemory := r.last[game]
 	inMemory = inMemory && last.ask == h.Ask && last.etag == h.ETag
 	etag := ""
@@ -233,7 +242,7 @@ func (r *Refresher) refreshGame(ctx context.Context, game string, flavours map[s
 			return nil
 		}
 	}
-	a.Shared, a.Characters, a.Plans = x.shared, chars, plans
+	a.Shared, a.Characters, a.Plans, a.Candles = x.shared, chars, plans, candles
 	luas, err := r.renderEach(game, a, flavours, wanted)
 	if err != nil {
 		r.refuse(game, label, err)
@@ -242,7 +251,7 @@ func (r *Refresher) refreshGame(ctx context.Context, game string, flavours map[s
 	if body != nil {
 		r.Report.fetched(game, OutcomeOK, nil)
 	}
-	state[game] = held{Ask: ask, ETag: etag, Shared: shared, Characters: characters, Plans: plansSum, Names: names}
+	state[game] = held{Ask: ask, ETag: etag, Shared: shared, Characters: characters, Plans: plansSum, Candles: candlesSum, Names: names}
 	r.remember(game, written{ask: ask, etag: etag, answer: a})
 	r.writeInto(flavours, game, label, a, luas, wanted, state)
 	return nil
@@ -318,7 +327,8 @@ func items(a Answer) int {
 }
 
 // render writes a's Data.lua for game, refusing one over the game's file limit and warning of a market
-// over its budget. Plans that would take it over are left out, so they never hold the prices back.
+// over its budget. Candles that would take it over lose their least relevant items, and plans are left
+// out, so neither holds the prices back.
 func (r *Refresher) render(game string, a Answer) ([]byte, error) {
 	lim := limits[game]
 	for _, p := range a.Markets {
@@ -327,6 +337,12 @@ func (r *Refresher) render(game string, a Answer) ([]byte, error) {
 		}
 	}
 	lua := Lua(a)
+	if over := len(lua) - lim.data; over > 0 && a.Candles != nil {
+		var dropped int
+		a.Candles, dropped = a.Candles.trimmed(over)
+		fmt.Fprintf(r.Out, "warning: the candles would take the Data.lua to %d bytes, over the %d-byte limit; left out the candles of %d item(s), the least relevant\n", len(lua), lim.data, dropped)
+		lua = Lua(a)
+	}
 	if len(lua) > lim.data && a.Plans != nil {
 		fmt.Fprintf(r.Out, "warning: the plans would take the Data.lua to %d bytes, over the %d-byte limit; it goes without them\n", len(lua), lim.data)
 		a.Plans = nil

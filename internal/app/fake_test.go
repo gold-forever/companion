@@ -11,12 +11,13 @@ var errNotServed = errors.New("the fake server does not serve this")
 
 // fakeServer answers as the Gold Forever server would, without the network: each route with what its
 // func returns. Left nil, an upload waits for an answer that never comes, the account, shared,
-// characters and plans routes are missing, and the others fail.
+// characters, plans and candles routes are missing, and the others fail.
 type fakeServer struct {
 	upload     func(ctx context.Context, save []byte) (server.Answer, error)
 	prices     func(ctx context.Context) ([]byte, string, error)
 	characters func() ([]byte, string, error)
 	plans      func() ([]byte, string, error)
+	candles    func() ([]byte, string, error)
 	account    func(token string) (server.Account, error)
 	latest     func() (server.Release, error)
 	// events plays the event stream; nil holds one open that never says anything.
@@ -64,6 +65,13 @@ func (f fakeConnection) Plans(context.Context, string) ([]byte, string, error) {
 		return nil, "", server.ErrNoPlans
 	}
 	return f.plans()
+}
+
+func (f fakeConnection) Candles(context.Context, string) ([]byte, string, error) {
+	if f.candles == nil {
+		return nil, "", server.ErrNoCandles
+	}
+	return f.candles()
 }
 
 func (f fakeConnection) Account(context.Context) (server.Account, error) {

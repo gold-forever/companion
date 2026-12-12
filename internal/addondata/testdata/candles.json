@@ -1,0 +1,39 @@
+{
+  "days": 14,
+  "markets": [
+    {
+      "market": "forever-EU-normal-horde",
+      "from": 1796256000,
+      "items": [
+        {
+          "itemId": 2589,
+          "d": [[120, 150, 110, 140, 340], null, null, null, null, null, null, null, null, null, null, null, [135, 160, 130, 155, 290], [155, 155, 140, 150, 310]]
+        },
+        {
+          "itemId": 14047,
+          "d": [[0, 9007199254740991, 0, 7, 0], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], [1, 2, 1, 2, 3], null]
+        }
+      ]
+    },
+    {
+      "market": "forever-EU-normal-alliance",
+      "from": 1796256000,
+      "items": [
+        {
+          "itemId": 2592,
+          "d": [null, null, null, null, null, null, null, null, null, null, null, null, null, [400, 420, 380, 410, 12]]
+        }
+      ]
+    },
+    {
+      "market": "retail-eu-1084",
+      "from": 1796256000,
+      "items": [
+        {
+          "itemId": 190320,
+          "d": [null, null, null, null, null, null, null, null, null, null, null, null, null, [1, 1, 1, 1, 1]]
+        }
+      ]
+    }
+  ]
+}

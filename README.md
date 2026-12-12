@@ -25,7 +25,9 @@ small addon, `GoldForever_Data`, in your game folder. The Gold Forever addon (0.
 them in item tooltips.
 Beside the prices it writes your characters across your WoW accounts and, for each character's
 professions, its own levelling plan to 300 on the auction and the vendor route, as the site's "your
-plan" works it out, for the addon's Path tab.
+plan" works it out, for the addon's Path tab, and the last 14 days' day candles (open, high, low,
+close and units listed, as the site's item page draws them) of the items you hold, list or craft, for
+the addon's auction house.
 
 - **The first time, restart the game fully** (quit and start it again). WoW only sees a new addon
   folder at start, so `/reload` is not enough the first time.

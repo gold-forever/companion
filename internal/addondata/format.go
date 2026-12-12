@@ -19,6 +19,11 @@ package addondata
 //	    locale = <string>,        -- the client's GetLocale(), read from the flavour's newest save
 //	    items = {<int>,...}, recipes = {...}, quests = {...}, factions = {...}, maps = {...},
 //	  },
+//	  candles = {                 -- optional: the day candles of the account's items in this game's markets
+//	    [<market key>] = {
+//	      [<item id>] = { from=<int>,d={ {open,high,low,close,listed}|false, ... } },
+//	    },
+//	  },
 //	  markets = {
 //	    [<market key>] = {
 //	      [<item id>] = { value, minBuyout, players, scannedAt [, week] [, units = <int>] [,sold=<int>][,listed=<int>]
@@ -55,6 +60,11 @@ package addondata
 // the map, are the only numbers that are not integers. Plans that would take the file over its limit
 // are left out of it, with a warning.
 //
+// An item's candles (gf#444) are one entry a day from from, the first day's 00:00 UTC in epoch seconds,
+// oldest first: false for a day without a candle, else copper then units. Candles that would take the
+// file over its limit lose their least relevant items, the last of the fullest market first, with a
+// warning.
+//
 // A realm or name outside ASCII is written byte by byte as \ddd escapes, which Lua reads back as the
 // same UTF-8. Keys and strings are quoted printable ASCII; every number but a trainer's x and y is an
 // integer Lua holds exactly.
@@ -62,7 +72,7 @@ package addondata
 // formatVersion is Data.lua's v. It changes when an addon reading the file as it is would misread it:
 // a field removed, renamed or given another type, or the item figures reordered. A new optional field
 // does not, nor does dropping one an addon reads as absent: shared, characters, namesWanted, week,
-// units, sold, listed, volatile, dayPrice and plans were each added at v = 1, and dings was dropped at it.
+// units, sold, listed, volatile, dayPrice, plans and candles were each added at v = 1, and dings was dropped at it.
 const formatVersion = 1
 
 // The addon's folder, which only the companion writes, and its files.
@@ -107,4 +117,8 @@ const (
 	fieldPlans       = "plans"
 	fieldMarket      = "market"
 	fieldProfessions = "professions"
+	// The candles table and an item's fields in it.
+	fieldCandles = "candles"
+	fieldFrom    = "from"
+	fieldDays    = "d"
 )

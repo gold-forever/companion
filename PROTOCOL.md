@@ -387,3 +387,47 @@ game's file limit: about 9 KB a profession at 20 steps a route, 178 KB for 10 ch
 professions; plans that would take the file over its limit are left out of it, with a warning, so they
 never hold the prices back. Changed plans rewrite the `Data.lua` of their game even when the prices
 answer 304.
+
+## Your items' day candles
+
+With every price refresh, one request for the last 14 days' day candles of the items your account cares
+about, in each Forever market your characters play on, for the addon's auction house: the same open,
+high, low and close, and units listed, that the site's item page draws (gf#444). There is no sold count:
+the site's chart has none.
+
+```http
+GET /api/v1/companion/candles
+Authorization: Bearer gf_...
+If-None-Match: "<the ETag of the candles held>"
+```
+
+- 200 `{"days":14,"markets":[{"market":"forever-EU-normal-horde","from":1796256000,"items":[{"itemId":2589,"d":[[120,150,110,140,340],null,…]}, …]}, …]}`:
+  per market the first day's start (00:00 UTC, epoch seconds) and its items, the most relevant first
+  (held in bags and bank, then on shopping lists, then the recipes you know), at most 600 or about
+  150 KB of JSON a market. Each item has one entry a day from `from`, oldest first: `null` for a day
+  without a candle, else `[open, high, low, close, listed]`, copper then units. The app checks it (`days`
+  1–31, market keys, `from` a day's start, every item with an ID and exactly `days` entries of `null`
+  or five whole numbers 0–2^53−1, no market or item listed twice); any fault keeps the last good candles
+  (or writes none). Up to 4 MB; it is kept with its ETag in `prices.json`. 401 and 403 are as for prices.
+- 304: the candles held are still current; nothing is written.
+- 503 `prices loading`: the server is starting; the candles held stay, and the refresh is tried again
+  sooner.
+- 404: a server from before the candles; `Data.lua` goes without them.
+
+A failed request never erases the candles written, nor holds back the rest of `Data.lua`. It carries each
+game's own markets' candles beside `at`, keyed by market and item ID; a day without a candle is `false`,
+so `#d` is always the number of days:
+
+```lua
+candles = {
+  ["forever-EU-normal-horde"] = {
+    [2589] = { from=1796256000,d={{120,150,110,140,340},false,false,…,{155,155,140,150,310}} },
+  },
+},
+```
+
+It is a new optional field, so `v` stays 1. The candles are counted in the game's file limit: about
+165–190 KB a market at the server's 150 KB of JSON. When they would take the file over its limit, the
+least relevant items are left out, the last item of the market holding the most first, until it fits,
+with a warning; the prices and the plans stay whole. Changed candles rewrite the `Data.lua` of their game
+even when the prices answer 304.

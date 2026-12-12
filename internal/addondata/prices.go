@@ -56,6 +56,7 @@ type Answer struct {
 	Shared     *Shared
 	Characters *Characters
 	Plans      *Plans
+	Candles    *Candles
 	Names      *NamesWanted
 }
 
