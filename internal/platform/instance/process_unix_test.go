@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package instance
 
 import (
@@ -8,18 +10,35 @@ import (
 	"time"
 )
 
-// sleeper starts a program named as the companion is, which runs until stopped.
+// standIn, set in a sleeper's environment, makes this test binary wait to be stopped instead of testing.
+const standIn = "INSTANCE_TEST_STAND_IN"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(standIn) != "" {
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// sleeper starts a program named as the companion is, which runs until stopped: a copy of this test
+// binary, since macOS kills a renamed copy of its own /bin/sleep.
 func sleeper(t *testing.T) *exec.Cmd {
 	t.Helper()
-	data, err := os.ReadFile("/bin/sleep")
+	self, err := os.Executable()
 	if err != nil {
-		t.Skip("no /bin/sleep to stand in for the companion")
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
 	}
 	exe := filepath.Join(t.TempDir(), "gold-forever-companion")
 	if err := os.WriteFile(exe, data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(exe, "30")
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), standIn+"=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
