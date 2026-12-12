@@ -260,7 +260,11 @@ the interface number its save names, and `Data.lua`, one table of integers under
 (`[itemId] = { value, minBuyout, players, scannedAt }`, with `week` fifth when the item has one and
 `units = <n>` after the numbers when its price is thin, then `,sold=<n>` and `,listed=<n>` when the
 server sent them; none of these changes `v`),
-each through a temporary file renamed into place. The server never sends Lua, so a compromised server
+each through a temporary file renamed into place. WoW's Lua 5.1 refuses a function of over 262,143
+constants, which a file near its limit holds: past 65,536 literals, the main chunk's table stops and the
+rest of its market, candle and plan entries are assigned in functions of their own
+(`do local function f(t) t[2589] = { … } end f(GoldForever_Prices.markets["…"]) end`), each under that
+budget. The table loaded is the same, and `v` stays 1. The server never sends Lua, so a compromised server
 could send wrong prices but could never run code in your game.
 
 ## The site's event stream (gf#405, gf#406)

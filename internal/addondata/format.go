@@ -65,6 +65,10 @@ package addondata
 // file over its limit lose their least relevant items, the last of the fullest market first, with a
 // warning.
 //
+// Past 65,536 literals the main chunk's table stops, and the rest of the entries of markets, candles and
+// plans are assigned in functions of their own after it (chunks.go): Lua 5.1 refuses a function of over
+// 262,143 constants. The table loaded is the same, so v does not change.
+//
 // A realm or name outside ASCII is written byte by byte as \ddd escapes, which Lua reads back as the
 // same UTF-8. Keys and strings are quoted printable ASCII; every number but a trainer's x and y is an
 // integer Lua holds exactly.

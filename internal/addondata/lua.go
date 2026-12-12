@@ -30,28 +30,35 @@ var limits = map[string]limit{
 // Lua writes the contract's table: one global of integers, booleans, quoted strings and keys, and the
 // plans' map coordinates as decimals, nothing else.
 func Lua(a Answer) []byte {
-	var b strings.Builder
-	b.WriteString("-- Written by the Gold Forever companion and replaced on every refresh: do not edit.\n")
-	fmt.Fprintf(&b, "%s = {\n  %s = %d,\n", dataGlobal, fieldVersion, formatVersion)
-	fmt.Fprintf(&b, "  %s = %d,\n", fieldAt, a.At)
-	b.WriteString(sharedPart(a.Shared))
-	b.WriteString(charactersPart(a.Characters))
-	b.WriteString(plansPart(a.Plans))
-	b.WriteString(candlesPart(a.Candles))
-	b.WriteString(namesPart(a.Names))
-	fmt.Fprintf(&b, "  %s = {\n", fieldMarkets)
+	var o chunkedOut
+	o.raw("-- Written by the Gold Forever companion and replaced on every refresh: do not edit.\n")
+	o.raw(fmt.Sprintf("%s = {\n  %s = %d,\n", dataGlobal, fieldVersion, formatVersion))
+	o.raw(fmt.Sprintf("  %s = %d,\n", fieldAt, a.At))
+	o.raw(sharedPart(a.Shared))
+	o.raw(charactersPart(a.Characters))
+	writePlans(&o, a.Plans)
+	writeCandles(&o, a.Candles)
+	o.raw(namesPart(a.Names))
+	o.raw(fmt.Sprintf("  %s = {\n", fieldMarkets))
 	for _, p := range a.Markets {
-		b.Write(marketPart(p))
+		writeMarket(&o, p)
 	}
-	b.WriteString("  },\n}\n")
-	return []byte(b.String())
+	o.raw("  },\n}\n")
+	return o.bytes()
 }
 
 // marketPart is one market's entry in the markets table.
 func marketPart(p Prices) []byte {
-	var b strings.Builder
-	fmt.Fprintf(&b, "    [%s] = {\n", quote(p.Market))
+	var o plainOut
+	writeMarket(&o, p)
+	return []byte(o.String())
+}
+
+func writeMarket(o luaOut, p Prices) {
+	o.raw(fmt.Sprintf("    [%s] = {\n", quote(p.Market)))
+	target := fmt.Sprintf("%s.%s[%s]", dataGlobal, fieldMarkets, quote(p.Market))
 	for _, it := range p.Items {
+		var b strings.Builder
 		fmt.Fprintf(&b, "      [%d] = { %d, %d, %d, %d", it.ID, it.Value, it.MinBuyout, it.Players, it.ScannedAt)
 		if it.Week > 0 {
 			fmt.Fprintf(&b, ", %d", it.Week)
@@ -72,9 +79,9 @@ func marketPart(p Prices) []byte {
 			fmt.Fprintf(&b, ",%s=%d", fieldDayPrice, it.DayPrice)
 		}
 		b.WriteString(" },\n")
+		o.entry(target, b.String())
 	}
-	b.WriteString("    },\n")
-	return []byte(b.String())
+	o.raw("    },\n")
 }
 
 // quote writes s as a Lua string literal of printable ASCII: \\ and \" escaped, every other byte

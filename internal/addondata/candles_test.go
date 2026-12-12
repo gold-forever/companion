@@ -316,14 +316,14 @@ func TestCandlesOutOfShapeKeepTheCandlesWritten(t *testing.T) {
 }
 
 // manyCandles is markets' candles of n items each, every day with 9-digit copper: about 760 bytes an
-// item in Lua.
+// item in Lua. Each market's item IDs are its own, so that an item's line names its market.
 func manyCandles(markets []string, n int) string {
 	day := "[123456789,123456789,123456789,123456789,12345]"
 	days := strings.TrimSuffix(strings.Repeat(day+",", 14), ",")
 	var ms []string
-	for _, m := range markets {
+	for i, m := range markets {
 		var items []string
-		for id := 1; id <= n; id++ {
+		for id := i*100_000 + 1; id <= i*100_000+n; id++ {
 			items = append(items, fmt.Sprintf(`{"itemId":%d,"d":[%s]}`, id, days))
 		}
 		ms = append(ms, fmt.Sprintf(`{"market":%q,"from":1796256000,"items":[%s]}`, m, strings.Join(items, ",")))
@@ -356,27 +356,36 @@ func TestCandlesOverTheFileLimitLoseTheirLeastRelevantItems(t *testing.T) {
 		t.Fatalf("Data.lua is %d bytes, over the %d-byte limit", len(got), lim)
 	}
 	p := mustParsePlans(t, cannedPlans(t))
-	prices := marketPart(mustParse(t, canned(t)).Markets[0])
-	if !bytes.Contains(got, prices) || !bytes.Contains(got, []byte(plansPart(p.in("forever")))) {
-		t.Fatalf("the prices or the plans did not stay whole:\n%.400s", got)
+	whole := append(writtenEntries(func(o luaOut) { writeMarket(o, mustParse(t, canned(t)).Markets[0]) }),
+		writtenEntries(func(o luaOut) { writePlans(o, p.in("forever")) })...)
+	for _, e := range whole {
+		if !holds(got, e) {
+			t.Fatalf("the prices or the plans did not stay whole: no %.200s", e)
+		}
 	}
+	lines := map[string]bool{}
+	for _, l := range strings.Split(string(got), "\n") {
+		lines[l+"\n"] = true
+	}
+	held := func(line string) bool { return lines[line] || lines[moved(line)] }
 	kept := map[string]int{}
 	for _, m := range all.Markets {
 		for _, it := range m.Items {
-			if bytes.Contains(got, []byte(itemCandlesLine(m.From, it))) {
-				kept[m.Market]++
+			if !held(itemCandlesLine(m.From, it)) {
+				break
 			}
+			kept[m.Market]++
+		}
+		if last := m.Items[len(m.Items)-1]; kept[m.Market] < len(m.Items) && held(itemCandlesLine(m.From, last)) {
+			t.Fatalf("%s: its last item kept after one left out", m.Market)
 		}
 	}
 	horde, alliance := kept["forever-EU-normal-horde"], kept["forever-EU-normal-alliance"]
 	if horde < 1000 || horde-alliance < -1 || horde-alliance > 1 {
 		t.Fatalf("kept %d and %d items; want the markets evenly trimmed", horde, alliance)
 	}
-	if !bytes.Contains(got, []byte("\n      [1] = { from=")) || bytes.Contains(got, []byte(fmt.Sprintf("\n      [%d] = { from=", max(horde, alliance)+1))) {
-		t.Fatalf("not the first %d and %d items of the markets kept", horde, alliance)
-	}
 	line := itemCandlesLine(all.Markets[1].From, all.Markets[1].Items[alliance])
-	if len(got)+len(line) <= lim {
+	if len(got)+len(moved(line)) <= lim {
 		t.Errorf("%d bytes and the next item, %d more, would still fit", len(got), len(line))
 	}
 	if !strings.Contains(out.String(), fmt.Sprintf("warning: the candles would take the Data.lua to %d bytes", len(withCandlesAndPlans(t, &all, &p)))) ||

@@ -337,11 +337,20 @@ func (r *Refresher) render(game string, a Answer) ([]byte, error) {
 		}
 	}
 	lua := Lua(a)
-	if over := len(lua) - lim.data; over > 0 && a.Candles != nil {
-		var dropped int
-		a.Candles, dropped = a.Candles.trimmed(over)
-		fmt.Fprintf(r.Out, "warning: the candles would take the Data.lua to %d bytes, over the %d-byte limit; left out the candles of %d item(s), the least relevant\n", len(lua), lim.data, dropped)
-		lua = Lua(a)
+	if size := len(lua); size > lim.data && a.Candles != nil {
+		// An entry moved out of the main chunk takes a few bytes fewer than trimmed counts: trim again
+		// until the file fits or no candle is left.
+		dropped := 0
+		for over := size - lim.data; over > 0; over = len(lua) - lim.data {
+			var n int
+			a.Candles, n = a.Candles.trimmed(over)
+			if n == 0 {
+				break
+			}
+			dropped += n
+			lua = Lua(a)
+		}
+		fmt.Fprintf(r.Out, "warning: the candles would take the Data.lua to %d bytes, over the %d-byte limit; left out the candles of %d item(s), the least relevant\n", size, lim.data, dropped)
 	}
 	if len(lua) > lim.data && a.Plans != nil {
 		fmt.Fprintf(r.Out, "warning: the plans would take the Data.lua to %d bytes, over the %d-byte limit; it goes without them\n", len(lua), lim.data)

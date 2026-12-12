@@ -180,20 +180,25 @@ func (c *Candles) in(game string) *Candles {
 
 // candlesPart is the candles entry of Data.lua: market, then item; empty for none.
 func candlesPart(c *Candles) string {
+	var o plainOut
+	writeCandles(&o, c)
+	return o.String()
+}
+
+func writeCandles(o luaOut, c *Candles) {
 	if c == nil {
-		return ""
+		return
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "  %s = {\n", fieldCandles)
+	o.raw(fmt.Sprintf("  %s = {\n", fieldCandles))
 	for _, m := range c.Markets {
-		fmt.Fprintf(&b, "    [%s] = {\n", quote(m.Market))
+		o.raw(fmt.Sprintf("    [%s] = {\n", quote(m.Market)))
+		target := fmt.Sprintf("%s.%s[%s]", dataGlobal, fieldCandles, quote(m.Market))
 		for _, it := range m.Items {
-			b.WriteString(itemCandlesLine(m.From, it))
+			o.entry(target, itemCandlesLine(m.From, it))
 		}
-		b.WriteString("    },\n")
+		o.raw("    },\n")
 	}
-	b.WriteString("  },\n")
-	return b.String()
+	o.raw("  },\n")
 }
 
 // itemCandlesLine is one item's entry: its first day's start and each day, a missing one false.

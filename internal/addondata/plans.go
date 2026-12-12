@@ -275,11 +275,16 @@ func (p *Plans) in(game string) *Plans {
 
 // plansPart is the plans entry of Data.lua: realm, then name, then skill line; empty for none.
 func plansPart(p *Plans) string {
+	var o plainOut
+	writePlans(&o, p)
+	return o.String()
+}
+
+func writePlans(o luaOut, p *Plans) {
 	if p == nil {
-		return ""
+		return
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "  %s = {\n", fieldPlans)
+	o.raw(fmt.Sprintf("  %s = {\n", fieldPlans))
 	var realms []string
 	for _, c := range p.List {
 		if !slices.Contains(realms, c.Realm) {
@@ -287,16 +292,18 @@ func plansPart(p *Plans) string {
 		}
 	}
 	for _, realm := range realms {
-		fmt.Fprintf(&b, "    [%s] = {\n", quote(realm))
+		o.raw(fmt.Sprintf("    [%s] = {\n", quote(realm)))
+		target := fmt.Sprintf("%s.%s[%s]", dataGlobal, fieldPlans, quote(realm))
 		for _, c := range p.List {
 			if c.Realm == realm {
+				var b strings.Builder
 				writeCharacterPlans(&b, c)
+				o.entry(target, b.String())
 			}
 		}
-		b.WriteString("    },\n")
+		o.raw("    },\n")
 	}
-	b.WriteString("  },\n")
-	return b.String()
+	o.raw("  },\n")
 }
 
 func writeCharacterPlans(b *strings.Builder, c CharacterPlans) {
