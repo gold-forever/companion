@@ -280,9 +280,8 @@ func xdg(e Env, variable, fallback string) string {
 // binary is signed on its own, so the app's seal no longer covers it. codesign takes the identifier
 // from the app's Info.plist. A binary outside an app has no seal, and is left alone.
 func Resign(exe string) error {
-	contents := filepath.Dir(filepath.Dir(exe))
-	app := filepath.Dir(contents)
-	if filepath.Base(filepath.Dir(exe)) != "MacOS" || filepath.Base(contents) != "Contents" || filepath.Ext(app) != ".app" {
+	app, ok := appAround(exe)
+	if !ok {
 		return nil
 	}
 	if out, err := exec.Command("/usr/bin/codesign", "--force", "--sign", "-", app).CombinedOutput(); err != nil {

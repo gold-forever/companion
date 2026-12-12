@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gold-forever/companion/internal/platform/install"
 	"github.com/gold-forever/companion/internal/platform/signing"
 	release "github.com/gold-forever/companion/internal/platform/version"
 	"github.com/gold-forever/companion/internal/server"
@@ -157,8 +158,8 @@ func (c *App) updateFrom(ctx context.Context, fromPage bool) error {
 
 // install downloads version's file from downloads and installs it, once SHA256SUMS is signed for
 // version and vouches for the file. Windows and Linux run the download, which installs itself over this
-// copy as a double-click on it would; a Mac replaces the app's binary where it is, re-signs the app and
-// starts it.
+// copy as a double-click on it would; a Mac replaces the app's binary and its Info.plist's version where
+// it is, re-signs the app and starts it.
 func (c *App) install(ctx context.Context, downloads, version string, fromPage bool) error {
 	sums, err := c.download(ctx, downloads+checksums, maxChecksums)
 	if err != nil {
@@ -183,10 +184,20 @@ func (c *App) install(ctx context.Context, downloads, version string, fromPage b
 		return ErrChecksum
 	}
 	path, start := c.downloadPath(), c.runInstaller
+	files := []file{{path, data, 0o755}}
 	if c.layout.Exe == "" {
 		path, start = c.running, c.restart
+		files[0].path = path
+		// Finder shows the app's version from its Info.plist: it is ready before anything is replaced.
+		plistPath, plist, err := install.VersionedInfo(path, version)
+		if err != nil {
+			return err
+		}
+		if plistPath != "" {
+			files = append(files, file{plistPath, plist, 0o644})
+		}
 	}
-	if err := writeExecutable(path, data); err != nil {
+	if err := writeFiles(files); err != nil {
 		return err
 	}
 	if c.layout.Exe == "" {
@@ -240,14 +251,32 @@ func checksumOf(sums []byte, file string) (string, bool) {
 	return "", false
 }
 
-// writeExecutable writes the download beside its place first, so a half-written one never runs.
-func writeExecutable(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+// file is one file an update writes.
+type file struct {
+	path string
+	data []byte
+	perm os.FileMode
+}
+
+// writeFiles writes every file beside its place first and only then moves them in, so a half-written
+// one never runs and a failed write leaves every file as it was.
+func writeFiles(files []file) error {
+	for i, f := range files {
+		err := os.MkdirAll(filepath.Dir(f.path), 0o700)
+		if err == nil {
+			err = os.WriteFile(f.path+".new", f.data, f.perm)
+		}
+		if err != nil {
+			for _, written := range files[:i+1] {
+				_ = os.Remove(written.path + ".new")
+			}
+			return err
+		}
 	}
-	tmp := path + ".new"
-	if err := os.WriteFile(tmp, data, 0o755); err != nil {
-		return err
+	for _, f := range files {
+		if err := os.Rename(f.path+".new", f.path); err != nil {
+			return err
+		}
 	}
-	return os.Rename(tmp, path)
+	return nil
 }

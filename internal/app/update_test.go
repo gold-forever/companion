@@ -441,15 +441,36 @@ func ptr(s string) *string { return &s }
 
 const macFile = "gold-forever-companion-macos-universal"
 
+// macApp is a .app in a folder of its own as the v1.0.1 .dmg installed it, Info.plist and all, and its
+// binary's path.
+func macApp(t *testing.T) string {
+	t.Helper()
+	exe := filepath.Join(t.TempDir(), "Applications", "Gold Forever Companion.app", "Contents", "MacOS", "gold-forever-companion")
+	os.MkdirAll(filepath.Dir(exe), 0o755)
+	os.WriteFile(exe, []byte("the running companion"), 0o755)
+	os.WriteFile(infoPlist(exe), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Gold Forever Companion</string>
+<key>CFBundleExecutable</key><string>gold-forever-companion</string>
+<key>CFBundleShortVersionString</key><string>1.0.1</string>
+<key>CFBundleVersion</key><string>1.0.1</string>
+</dict></plist>
+`), 0o644)
+	return exe
+}
+
+func infoPlist(exe string) string {
+	return filepath.Join(filepath.Dir(filepath.Dir(exe)), "Info.plist")
+}
+
 // On a Mac the .app stays where the player put it: its binary is replaced in place, the app re-signed
 // so its seal holds again, and started, and the new copy stops this one and takes over its tab.
 func TestOnAMacTheAppsBinaryIsReplacedAndRestarted(t *testing.T) {
 	c, _ := fixture(t)
 	companion := "the new universal companion"
 	releasing(t, c, map[string]string{macFile: companion, checksums: sum(companion) + "  " + macFile + "\n"})
-	app := filepath.Join(t.TempDir(), "Applications", "Gold Forever Companion.app", "Contents", "MacOS", "gold-forever-companion")
-	os.MkdirAll(filepath.Dir(app), 0o755)
-	os.WriteFile(app, []byte("the running companion"), 0o755)
+	app := macApp(t)
 	c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
 	c.releaseFile, c.running = macFile, app
 	c.tab = instance.Info{Port: 50123, Secret: "0123456789abcdef"}
@@ -458,6 +479,9 @@ func TestOnAMacTheAppsBinaryIsReplacedAndRestarted(t *testing.T) {
 	c.resign = func(exe string) error {
 		if got, _ := os.ReadFile(exe); string(got) != companion {
 			t.Errorf("re-signed before the new binary was in place: %q", got)
+		}
+		if plist, _ := os.ReadFile(infoPlist(exe)); !strings.Contains(string(plist), "<string>0.2.0</string>") {
+			t.Errorf("re-signed before the new version was in Info.plist:\n%s", plist)
 		}
 		resigned = append(resigned, exe)
 		return nil
@@ -494,25 +518,76 @@ func TestOnAMacTheAppsBinaryIsReplacedAndRestarted(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Dir(app)); len(entries) != 1 {
 		t.Errorf("left beside the binary: %v", entries)
 	}
+	plist, _ := os.ReadFile(infoPlist(app))
+	for _, key := range []string{"CFBundleShortVersionString", "CFBundleVersion"} {
+		if !strings.Contains(string(plist), "<key>"+key+"</key><string>0.2.0</string>") {
+			t.Errorf("Finder would show %s from:\n%s", key, plist)
+		}
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(infoPlist(app))); len(entries) != 2 {
+		t.Errorf("left beside Info.plist: %v", entries)
+	}
 }
 
-// A Mac app whose new binary fails its checks keeps its own.
+// A Mac app whose new binary fails its checks, or whose release is not signed, keeps its own binary and
+// its own Info.plist.
 func TestOnAMacABadDownloadLeavesTheAppAlone(t *testing.T) {
+	for name, want := range map[string]error{"tampered": ErrChecksum, "unsigned": signing.ErrSignature} {
+		c, _ := fixture(t)
+		g, _ := releasing(t, c, map[string]string{macFile: "tampered", checksums: sum("the new one") + "  " + macFile + "\n"})
+		if name == "unsigned" {
+			g.files[downloads+macFile] = "the new one"
+			delete(g.files, downloads+signatures)
+		}
+		app := macApp(t)
+		plist, _ := os.ReadFile(infoPlist(app))
+		c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
+		c.releaseFile, c.running = macFile, app
+		c.restart = func(string) error { t.Error("restarted"); return nil }
+		c.resign = func(string) error { t.Error("re-signed"); return nil }
+		c.CheckForUpdate(t.Context())
+
+		if err := c.Update(t.Context()); !errors.Is(err, want) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+		if got, _ := os.ReadFile(app); string(got) != "the running companion" {
+			t.Errorf("%s: the app's binary is %q", name, got)
+		}
+		if got, _ := os.ReadFile(infoPlist(app)); string(got) != string(plist) {
+			t.Errorf("%s: Info.plist is\n%s", name, got)
+		}
+		if entries, _ := os.ReadDir(filepath.Dir(infoPlist(app))); len(entries) != 2 {
+			t.Errorf("%s: left in the app: %v", name, entries)
+		}
+	}
+}
+
+// An update that cannot write the app's new Info.plist moves nothing in: the app keeps its binary and
+// its version, with nothing half-written left in it.
+func TestOnAMacAFailedWriteLeavesTheAppWhole(t *testing.T) {
 	c, _ := fixture(t)
-	releasing(t, c, map[string]string{macFile: "tampered", checksums: sum("the new one") + "  " + macFile + "\n"})
-	app := filepath.Join(t.TempDir(), "Gold Forever Companion.app", "Contents", "MacOS", "gold-forever-companion")
-	os.MkdirAll(filepath.Dir(app), 0o755)
-	os.WriteFile(app, []byte("the running companion"), 0o755)
+	companion := "the new universal companion"
+	releasing(t, c, map[string]string{macFile: companion, checksums: sum(companion) + "  " + macFile + "\n"})
+	app := macApp(t)
+	plist, _ := os.ReadFile(infoPlist(app))
+	os.Mkdir(infoPlist(app)+".new", 0o755)
+	os.WriteFile(filepath.Join(infoPlist(app)+".new", "in the way"), nil, 0o644)
 	c.layout = install.For(install.Env{GOOS: "darwin", Home: t.TempDir()})
 	c.releaseFile, c.running = macFile, app
 	c.restart = func(string) error { t.Error("restarted"); return nil }
 	c.resign = func(string) error { t.Error("re-signed"); return nil }
 	c.CheckForUpdate(t.Context())
 
-	if err := c.Update(t.Context()); !errors.Is(err, ErrChecksum) {
-		t.Errorf("err = %v", err)
+	if err := c.Update(t.Context()); err == nil {
+		t.Error("the update went through")
 	}
 	if got, _ := os.ReadFile(app); string(got) != "the running companion" {
 		t.Errorf("the app's binary is %q", got)
+	}
+	if got, _ := os.ReadFile(infoPlist(app)); string(got) != string(plist) {
+		t.Errorf("Info.plist is\n%s", got)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(app)); len(entries) != 1 {
+		t.Errorf("left beside the binary: %v", entries)
 	}
 }
