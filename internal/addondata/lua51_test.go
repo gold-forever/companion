@@ -88,14 +88,16 @@ func worstCase(game string, markets, marketBytes, planCharacters int) Answer {
 	return a
 }
 
-// worstPlans is count characters of two professions on market, 20 steps a route.
+// worstPlans is count characters of two professions on market, 20 steps a route, each with a material
+// made with another profession.
 func worstPlans(n *distinct, market string, count int) []CharacterPlans {
 	route := func() *RoutePlan {
 		r := &RoutePlan{To: n.next(), Cost: n.next(), Back: n.next(), Crafts: n.next(), Training: n.next()}
 		for range 20 {
 			r.Steps = append(r.Steps, PlanStep{From: n.next(), To: n.next(), RecipeID: n.next(), Crafts: n.next(),
 				BuyCrafts: n.next(), Back: n.next(), Sold: "week",
-				Reagents: []Reagent{{ItemID: n.next(), Count: n.next()}, {ItemID: n.next(), Count: n.next()}}})
+				Reagents: []Reagent{{ItemID: n.next(), Count: n.next()}, {ItemID: n.next(), Count: n.next()}},
+				MadeWith: []MadeWith{{ItemID: n.next(), Count: n.next(), RecipeID: n.next(), SkillLine: n.next(), Learn: true}}})
 		}
 		return r
 	}

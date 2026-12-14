@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ import (
 )
 
 // testdata/plans.json is the spec's example (gf docs/api/companion.openapi.yaml) and two more
-// characters: a Forever one with quotes in its realm, a name outside ASCII and every optional field, and
+// characters: a Forever one with quotes in its realm, a name outside ASCII and every optional field (madeWith on its auction steps), and
 // a retail one.
 func cannedPlans(t *testing.T) []byte {
 	t.Helper()
@@ -102,6 +103,37 @@ func TestParsePlansSkipsOnlyACharacterItCannotWrite(t *testing.T) {
 	p, err := ParsePlans([]byte(body))
 	if err != nil || len(p.List) != 1 || p.List[0].Market != "m" || p.Skipped != 3 {
 		t.Fatalf("ParsePlans = %+v, %v", p, err)
+	}
+}
+
+func TestWriteStepWritesMadeWithOnlyWhenSent(t *testing.T) {
+	step := func(s PlanStep) string {
+		var b strings.Builder
+		writeStep(&b, s)
+		return b.String()
+	}
+	base := PlanStep{From: 1, To: 2, RecipeID: 3, Crafts: 4, BuyCrafts: 5, Reagents: []Reagent{{ItemID: 2840, Count: 2}}, Back: 6, Sold: "none"}
+	without := `{from=1,to=2,recipeId=3,crafts=4,buyCrafts=5,reagents={{itemId=2840,count=2}},back=6,sold="none"}`
+	if got := step(base); got != without {
+		t.Errorf("a step without madeWith = %s, want %s", got, without)
+	}
+	with := base
+	with.MadeWith = []MadeWith{{ItemID: 2840, Count: 356, RecipeID: 2657, SkillLine: 186, Learn: true}, {ItemID: 2841, Count: 12, RecipeID: 2659, SkillLine: 186}}
+	want := strings.TrimSuffix(without, "}") + `,madeWith={{itemId=2840,count=356,recipeId=2657,skillLine=186,learn=true},{itemId=2841,count=12,recipeId=2659,skillLine=186}}}`
+	if got := step(with); got != want {
+		t.Errorf("a step with madeWith = %s, want %s", got, want)
+	}
+}
+
+func TestParsePlansReadsAStepsMadeWith(t *testing.T) {
+	p := mustParsePlans(t, cannedPlans(t))
+	steps := p.List[1].Professions[0].Auction.Steps
+	want := []MadeWith{{ItemID: 2840, Count: 356, RecipeID: 2657, SkillLine: 186, Learn: true}, {ItemID: 2841, Count: 12, RecipeID: 2659, SkillLine: 186}}
+	if !slices.Equal(steps[0].MadeWith, want) || len(steps[1].MadeWith) != 1 || steps[1].MadeWith[0].Learn {
+		t.Errorf("madeWith %+v / %+v", steps[0].MadeWith, steps[1].MadeWith)
+	}
+	if p.List[0].Professions[0].Auction.Steps[0].MadeWith != nil || p.List[1].Professions[0].Vendor.Steps[0].MadeWith != nil {
+		t.Error("madeWith on a step the server sent none for")
 	}
 }
 

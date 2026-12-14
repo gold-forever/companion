@@ -172,7 +172,22 @@
         "back": 3446,
         "sold": "none",
         "learn": true,
-        "trainingCost": 900
+        "trainingCost": 900,
+        "madeWith": [
+         {
+          "itemId": 2840,
+          "count": 356,
+          "recipeId": 2657,
+          "skillLine": 186,
+          "learn": true
+         },
+         {
+          "itemId": 2841,
+          "count": 12,
+          "recipeId": 2659,
+          "skillLine": 186
+         }
+        ]
        },
        {
         "from": 164,
@@ -203,7 +218,15 @@
          "itemId": 5642,
          "price": 1800,
          "vendor": true
-        }
+        },
+        "madeWith": [
+         {
+          "itemId": 3576,
+          "count": 24,
+          "recipeId": 3304,
+          "skillLine": 186
+         }
+        ]
        }
       ],
       "ranks": [

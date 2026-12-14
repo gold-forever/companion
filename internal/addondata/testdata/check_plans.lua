@@ -28,6 +28,13 @@ assert(a.trainers[1].npcId == 3347 and a.trainers[1].map == 1454 and a.trainers[
 assert(a.gaps == nil and a.unpricedSteps == nil, "no gaps, every step priced")
 assert(#tailoring.vendor.steps == 1 and tailoring.vendor.steps[1].to == 300, "the vendor route")
 local e = assert(plans['Zul\'jin "EU"']["\195\134rendil"], "a realm with quotes, a name outside ASCII")
+local ea = e.professions[333].auction
+local m1 = ea.steps[1].madeWith
+assert(#m1 == 2, "step 1's materials made with another profession")
+assert(m1[1].itemId == 2840 and m1[1].count == 356 and m1[1].recipeId == 2657 and m1[1].skillLine == 186 and m1[1].learn == true, "one to learn first")
+assert(m1[2].itemId == 2841 and m1[2].count == 12 and m1[2].recipeId == 2659 and m1[2].skillLine == 186 and m1[2].learn == nil, "one known")
+assert(#ea.steps[2].madeWith == 1 and ea.steps[2].madeWith[1].itemId == 3576 and ea.steps[2].madeWith[1].learn == nil, "step 2's, known")
+assert(s1.madeWith == nil and s2.madeWith == nil and e.professions[333].vendor.steps[1].madeWith == nil, "none where the server sent none")
 local v = e.professions[333].vendor
 assert(e.professions[333].scannedAt == nil, "no scan named")
 assert(v.to == 280 and v.unpricedSteps == 2 and v.gaps[1].from == 280 and v.gaps[1].to == 300, "a gap")

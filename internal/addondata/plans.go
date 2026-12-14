@@ -91,12 +91,24 @@ type PlanStep struct {
 	Buy          *Purchase  `json:"buy"`
 	Tool         bool       `json:"tool"`
 	BuyTools     []Purchase `json:"buyTools"`
+	MadeWith     []MadeWith `json:"madeWith"`
 }
 
 // Reagent is one craft's need of an item.
 type Reagent struct {
 	ItemID int64 `json:"itemId"`
 	Count  int64 `json:"count"`
+}
+
+// MadeWith is a step's material the character makes with another of its professions: Count whole
+// units for the step's buyCrafts, made by recipe RecipeID of profession SkillLine, to be learned from a
+// trainer first when Learn.
+type MadeWith struct {
+	ItemID    int64 `json:"itemId"`
+	Count     int64 `json:"count"`
+	RecipeID  int64 `json:"recipeId"`
+	SkillLine int64 `json:"skillLine"`
+	Learn     bool  `json:"learn"`
 }
 
 // Purchase is a recipe or tool bought, from a vendor or on the auction house.
@@ -364,6 +376,15 @@ func writeStep(b *strings.Builder, s PlanStep) {
 	if s.BuyTools != nil {
 		luaList(b, "buyTools", s.BuyTools, writePurchase)
 	}
+	if s.MadeWith != nil {
+		luaList(b, "madeWith", s.MadeWith, writeMadeWith)
+	}
+	b.WriteString("}")
+}
+
+func writeMadeWith(b *strings.Builder, m MadeWith) {
+	fmt.Fprintf(b, "{itemId=%d,count=%d,recipeId=%d,skillLine=%d", m.ItemID, m.Count, m.RecipeID, m.SkillLine)
+	optTrue(b, "learn", m.Learn)
 	b.WriteString("}")
 }
 

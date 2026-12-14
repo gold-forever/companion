@@ -53,8 +53,14 @@ package addondata
 //	            [,trainers={{npcId=[,map=][,x=<decimal>][,y=<decimal>]},...}], steps={ <step>, ... } }
 //	<step>  = { from=,to=,recipeId=[,itemId=],crafts=,buyCrafts=,reagents={{itemId=,count=},...}[,cost=],
 //	            back=,sold="week"|"part"|"none"[,perWeek=][,learn=true][,trainingCost=]
-//	            [,buy=<purchase>][,tool=true][,buyTools={<purchase>,...}] }
+//	            [,buy=<purchase>][,tool=true][,buyTools={<purchase>,...}]
+//	            [,madeWith={{itemId=,count=,recipeId=,skillLine=[,learn=true]},...}] }
 //	<purchase> = { itemId=,price=[,vendor=true] }
+//
+// A step's madeWith is the reagents the character makes with another of its professions: count whole
+// units for the step's buyCrafts, made by that profession's (skillLine) recipe recipeId, a spell ID,
+// with learn when it must first be learned from a trainer. It is left out when the server sent none, and
+// an addon from before it ignores it.
 //
 // A Forever realm is "". computedAt and scannedAt are epoch seconds; a trainer's x and y, percent of
 // the map, are the only numbers that are not integers. Plans that would take the file over its limit
