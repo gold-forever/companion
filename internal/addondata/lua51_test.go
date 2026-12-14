@@ -97,7 +97,7 @@ func worstPlans(n *distinct, market string, count int) []CharacterPlans {
 			r.Steps = append(r.Steps, PlanStep{From: n.next(), To: n.next(), RecipeID: n.next(), Crafts: n.next(),
 				BuyCrafts: n.next(), Back: n.next(), Sold: "week",
 				Reagents: []Reagent{{ItemID: n.next(), Count: n.next()}, {ItemID: n.next(), Count: n.next()}},
-				MadeWith: []MadeWith{{ItemID: n.next(), Count: n.next(), RecipeID: n.next(), SkillLine: n.next(), Learn: true}}})
+				MadeWith: []MadeWith{{ItemID: n.next(), Count: n.next(), RecipeID: n.next(), SkillLine: n.next(), Learn: true, On: "Alt"}}})
 		}
 		return r
 	}

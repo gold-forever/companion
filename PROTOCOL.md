@@ -388,10 +388,13 @@ A route and a step keep the endpoint's field names; an optional number is left o
 none (`scannedAt`, `unpricedSteps`, a step's `itemId`, `cost`, `perWeek`, `trainingCost`, a rank's `cost`
 and `level`, a trainer's `map`, `x`, `y`), a list when it sent none (`gaps`, `ranks`, `recipesToBuy`,
 `trainers`, `buyTools`, `madeWith`), and a flag (`learn`, `tool`, `vendor`) unless true. A step's
-`madeWith` is the reagents the character makes with another of its professions,
-`madeWith={{itemId=2840,count=356,recipeId=2657,skillLine=186,learn=true},...}`: `count` whole units
-for the step's `buyCrafts`, made by that profession's (`skillLine`) recipe `recipeId`, a spell ID, with
-`learn` when it must first be learned from a trainer. `computedAt` and `scannedAt` are epoch seconds. It is a new optional field, so `v` stays 1. The plans are counted in the
+`madeWith` is the reagents made with another profession,
+`madeWith={{itemId=2840,count=356,recipeId=2657,skillLine=186,on="Alt"},{itemId=2841,count=120,recipeId=2659,skillLine=186,learn=true},...}`:
+`count` whole units for the step's `buyCrafts`, made by that profession's (`skillLine`) recipe
+`recipeId`, a spell ID, with `learn` when whoever makes it must first learn it from a trainer. `on`, a
+string escaped as the others are, names the alt on the same realm that makes it; without `on` the
+character makes it itself. `on` is left out when the server sent none, and an addon from before it
+ignores it. `computedAt` and `scannedAt` are epoch seconds. It is a new optional field, so `v` stays 1. The plans are counted in the
 game's file limit: about 9 KB a profession at 20 steps a route, 178 KB for 10 characters of two
 professions; plans that would take the file over its limit are left out of it, with a warning, so they
 never hold the prices back. Changed plans rewrite the `Data.lua` of their game even when the prices

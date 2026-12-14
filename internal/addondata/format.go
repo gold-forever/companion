@@ -54,13 +54,14 @@ package addondata
 //	<step>  = { from=,to=,recipeId=[,itemId=],crafts=,buyCrafts=,reagents={{itemId=,count=},...}[,cost=],
 //	            back=,sold="week"|"part"|"none"[,perWeek=][,learn=true][,trainingCost=]
 //	            [,buy=<purchase>][,tool=true][,buyTools={<purchase>,...}]
-//	            [,madeWith={{itemId=,count=,recipeId=,skillLine=[,learn=true]},...}] }
+//	            [,madeWith={{itemId=,count=,recipeId=,skillLine=[,learn=true][,on=<string>]},...}] }
 //	<purchase> = { itemId=,price=[,vendor=true] }
 //
-// A step's madeWith is the reagents the character makes with another of its professions: count whole
-// units for the step's buyCrafts, made by that profession's (skillLine) recipe recipeId, a spell ID,
-// with learn when it must first be learned from a trainer. It is left out when the server sent none, and
-// an addon from before it ignores it.
+// A step's madeWith is the reagents made with another profession: count whole units for the step's
+// buyCrafts, made by that profession's (skillLine) recipe recipeId, a spell ID, with learn when whoever
+// makes it must first learn it from a trainer. on names the alt on the same realm that makes it; without
+// on the character makes it itself. madeWith is left out when the server sent none, on when it sent
+// none, and an addon from before either ignores it.
 //
 // A Forever realm is "". computedAt and scannedAt are epoch seconds; a trainer's x and y, percent of
 // the map, are the only numbers that are not integers. Plans that would take the file over its limit

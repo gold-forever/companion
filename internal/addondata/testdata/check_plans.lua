@@ -32,7 +32,8 @@ local ea = e.professions[333].auction
 local m1 = ea.steps[1].madeWith
 assert(#m1 == 2, "step 1's materials made with another profession")
 assert(m1[1].itemId == 2840 and m1[1].count == 356 and m1[1].recipeId == 2657 and m1[1].skillLine == 186 and m1[1].learn == true, "one to learn first")
-assert(m1[2].itemId == 2841 and m1[2].count == 12 and m1[2].recipeId == 2659 and m1[2].skillLine == 186 and m1[2].learn == nil, "one known")
+assert(m1[2].itemId == 2841 and m1[2].count == 12 and m1[2].recipeId == 2659 and m1[2].skillLine == 186 and m1[2].learn == nil and m1[2].on == "Alt", "one known, made on an alt")
+assert(m1[1].on == nil, "one the character makes itself")
 assert(#ea.steps[2].madeWith == 1 and ea.steps[2].madeWith[1].itemId == 3576 and ea.steps[2].madeWith[1].learn == nil, "step 2's, known")
 assert(s1.madeWith == nil and s2.madeWith == nil and e.professions[333].vendor.steps[1].madeWith == nil, "none where the server sent none")
 local v = e.professions[333].vendor

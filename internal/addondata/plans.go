@@ -100,15 +100,16 @@ type Reagent struct {
 	Count  int64 `json:"count"`
 }
 
-// MadeWith is a step's material the character makes with another of its professions: Count whole
-// units for the step's buyCrafts, made by recipe RecipeID of profession SkillLine, to be learned from a
-// trainer first when Learn.
+// MadeWith is a step's material made with another profession: Count whole units for the step's
+// buyCrafts, made by recipe RecipeID of profession SkillLine, by the alt On of the same realm or, when
+// On is "", by the character itself, and learned from a trainer first when Learn.
 type MadeWith struct {
-	ItemID    int64 `json:"itemId"`
-	Count     int64 `json:"count"`
-	RecipeID  int64 `json:"recipeId"`
-	SkillLine int64 `json:"skillLine"`
-	Learn     bool  `json:"learn"`
+	ItemID    int64  `json:"itemId"`
+	Count     int64  `json:"count"`
+	RecipeID  int64  `json:"recipeId"`
+	SkillLine int64  `json:"skillLine"`
+	Learn     bool   `json:"learn"`
+	On        string `json:"on"`
 }
 
 // Purchase is a recipe or tool bought, from a vendor or on the auction house.
@@ -385,6 +386,9 @@ func writeStep(b *strings.Builder, s PlanStep) {
 func writeMadeWith(b *strings.Builder, m MadeWith) {
 	fmt.Fprintf(b, "{itemId=%d,count=%d,recipeId=%d,skillLine=%d", m.ItemID, m.Count, m.RecipeID, m.SkillLine)
 	optTrue(b, "learn", m.Learn)
+	if m.On != "" {
+		b.WriteString(",on=" + quote(m.On))
+	}
 	b.WriteString("}")
 }
 

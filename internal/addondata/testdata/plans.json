@@ -185,7 +185,8 @@
           "itemId": 2841,
           "count": 12,
           "recipeId": 2659,
-          "skillLine": 186
+          "skillLine": 186,
+          "on": "Alt"
          }
         ]
        },

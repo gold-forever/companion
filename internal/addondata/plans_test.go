@@ -118,18 +118,27 @@ func TestWriteStepWritesMadeWithOnlyWhenSent(t *testing.T) {
 		t.Errorf("a step without madeWith = %s, want %s", got, without)
 	}
 	with := base
-	with.MadeWith = []MadeWith{{ItemID: 2840, Count: 356, RecipeID: 2657, SkillLine: 186, Learn: true}, {ItemID: 2841, Count: 12, RecipeID: 2659, SkillLine: 186}}
-	want := strings.TrimSuffix(without, "}") + `,madeWith={{itemId=2840,count=356,recipeId=2657,skillLine=186,learn=true},{itemId=2841,count=12,recipeId=2659,skillLine=186}}}`
+	with.MadeWith = []MadeWith{{ItemID: 2840, Count: 356, RecipeID: 2657, SkillLine: 186, On: "Alt"}, {ItemID: 2841, Count: 12, RecipeID: 2659, SkillLine: 186, Learn: true}}
+	want := strings.TrimSuffix(without, "}") + `,madeWith={{itemId=2840,count=356,recipeId=2657,skillLine=186,on="Alt"},{itemId=2841,count=12,recipeId=2659,skillLine=186,learn=true}}}`
 	if got := step(with); got != want {
 		t.Errorf("a step with madeWith = %s, want %s", got, want)
+	}
+}
+
+func TestWriteMadeWithEscapesTheAltsName(t *testing.T) {
+	var b strings.Builder
+	writeMadeWith(&b, MadeWith{ItemID: 1, Count: 2, RecipeID: 3, SkillLine: 4, Learn: true, On: "\u00c6lt\"\\\n"})
+	want := `{itemId=1,count=2,recipeId=3,skillLine=4,learn=true,on="\195\134lt\"\\\010"}`
+	if got := b.String(); got != want {
+		t.Errorf("writeMadeWith = %s, want %s", got, want)
 	}
 }
 
 func TestParsePlansReadsAStepsMadeWith(t *testing.T) {
 	p := mustParsePlans(t, cannedPlans(t))
 	steps := p.List[1].Professions[0].Auction.Steps
-	want := []MadeWith{{ItemID: 2840, Count: 356, RecipeID: 2657, SkillLine: 186, Learn: true}, {ItemID: 2841, Count: 12, RecipeID: 2659, SkillLine: 186}}
-	if !slices.Equal(steps[0].MadeWith, want) || len(steps[1].MadeWith) != 1 || steps[1].MadeWith[0].Learn {
+	want := []MadeWith{{ItemID: 2840, Count: 356, RecipeID: 2657, SkillLine: 186, Learn: true}, {ItemID: 2841, Count: 12, RecipeID: 2659, SkillLine: 186, On: "Alt"}}
+	if !slices.Equal(steps[0].MadeWith, want) || len(steps[1].MadeWith) != 1 || steps[1].MadeWith[0].Learn || steps[1].MadeWith[0].On != "" {
 		t.Errorf("madeWith %+v / %+v", steps[0].MadeWith, steps[1].MadeWith)
 	}
 	if p.List[0].Professions[0].Auction.Steps[0].MadeWith != nil || p.List[1].Professions[0].Vendor.Steps[0].MadeWith != nil {
